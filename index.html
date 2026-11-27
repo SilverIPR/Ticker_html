@@ -762,7 +762,13 @@
   document.getElementById("okno").addEventListener("click", (e) => {
     if (e.target.id === "okno") e.target.close();   // ťuknutie mimo okna ho zavrie
   });
-  document.getElementById("okno").addEventListener("close", () => { otvorena = null; });
+  // Po zavretí okna chvíľu ignorujeme ťuknutie na kartu – Chrome v mobile by inak
+  // ten istý dotyk poslal aj karte pod oknom a detail by sa hneď znova otvoril.
+  let zatvoreneO = 0;
+  document.getElementById("okno").addEventListener("close", () => {
+    otvorena = null;
+    zatvoreneO = Date.now();
+  });
 
   // ---- Pridávanie, odoberanie, otváranie kariet ----
   document.getElementById("formular").addEventListener("submit", (e) => {
@@ -796,7 +802,7 @@
       return;
     }
     const k = e.target.closest(".karta");
-    if (k) otvorDetail(k.dataset.skratka);
+    if (k && Date.now() - zatvoreneO > 500) otvorDetail(k.dataset.skratka);
   });
   mriezka.addEventListener("keydown", (e) => {
     const k = e.target.closest(".karta");
