@@ -5,6 +5,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#ffffff">
 <title>Ticker – moje akcie NYSE</title>
+<script>
+  // Tému nastavíme hneď, aby stránka pri načítaní nezablikala na bielo.
+  (function () {
+    let tema = null;
+    try { tema = localStorage.getItem("ticker-tema"); } catch (e) {}
+    if (!tema) tema = matchMedia("(prefers-color-scheme: dark)").matches ? "tmavy" : "svetly";
+    document.documentElement.dataset.tema = tema;
+  })();
+</script>
 <style>
   :root {
     --pozadie: #f4f6f9;
@@ -13,6 +22,19 @@
     --tlmene: #6b7685;
     --akcent: #2962ff;
     --okraj: #dde3ea;
+    --jemne: rgba(0, 0, 0, 0.06);
+    color-scheme: light;
+  }
+  /* Tmavý režim – mení sa iba hodnota farieb, zvyšok štýlov ostáva rovnaký */
+  :root[data-tema="tmavy"] {
+    --pozadie: #0f141b;
+    --karta: #171d26;
+    --text: #e3e8ef;
+    --tlmene: #8b96a5;
+    --akcent: #5b8cff;
+    --okraj: #29313d;
+    --jemne: rgba(255, 255, 255, 0.08);
+    color-scheme: dark;
   }
   * { box-sizing: border-box; }
   html { -webkit-text-size-adjust: 100%; }
@@ -34,8 +56,18 @@
   }
   h1 { margin: 0; font-size: 1.4rem; }
   h1 span { color: var(--akcent); }
+  .tema {
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border: 1px solid var(--okraj);
+    background: var(--jemne);
+    font-size: 1.2rem;
+  }
   form { display: flex; gap: 8px; margin-left: auto; }
   input {
+    background: var(--pozadie);
+    color: var(--text);
     font: inherit;
     padding: 8px 12px;
     border: 1px solid var(--okraj);
@@ -80,7 +112,7 @@
     height: 36px;
     padding: 0;
     border-radius: 50%;
-    background: rgba(0, 0, 0, 0.06);
+    background: var(--jemne);
     color: var(--tlmene);
     font-size: 1.3rem;
     line-height: 36px;
@@ -97,6 +129,7 @@
     form { margin-left: 0; width: 100%; }
     input { flex: 1; width: auto; min-width: 0; padding: 12px; }
     button { padding: 12px 18px; }
+    .tema { margin-left: auto; }
     main { padding: 16px 12px; }
     .napoveda { font-size: 0.85rem; }
     .mriezka { gap: 12px; }
@@ -109,6 +142,7 @@
 
 <header>
   <h1>📈 <span>Ticker</span> – moje akcie</h1>
+  <button type="button" class="tema" id="tema" title="Prepnúť svetlý / tmavý režim" aria-label="Prepnúť svetlý / tmavý režim"></button>
   <form id="formular">
     <input id="skratka" placeholder="napr. KO alebo NYSE:KO" autocomplete="off" aria-label="Skratka akcie">
     <button type="submit">Pridaj</button>
@@ -161,7 +195,7 @@
       showSymbolLogo: true,
       isTransparent: true,
       displayMode: "adaptive",
-      colorTheme: "light",
+      colorTheme: farbaWidgetu(),
       locale: "en"
     });
   }
@@ -194,13 +228,43 @@
         width: "100%",
         height: "100%",
         dateRange: "12M",
-        colorTheme: "light",
+        colorTheme: farbaWidgetu(),
         isTransparent: true,
         autosize: true,
         locale: "en"
       });
     }
   }
+
+  // ---- Svetlý / tmavý režim ----
+  function jeTmavy() {
+    return document.documentElement.dataset.tema === "tmavy";
+  }
+
+  function farbaWidgetu() {
+    return jeTmavy() ? "dark" : "light";
+  }
+
+  function nastavTemu(tema) {
+    document.documentElement.dataset.tema = tema;
+    document.getElementById("tema").textContent = tema === "tmavy" ? "☀️" : "🌙";
+    document.querySelector('meta[name="theme-color"]')
+      .setAttribute("content", tema === "tmavy" ? "#171d26" : "#ffffff");
+    nakresliVsetko();   // widgety TradingView treba vytvoriť znova v novej farbe
+  }
+
+  document.getElementById("tema").addEventListener("click", () => {
+    const nova = jeTmavy() ? "svetly" : "tmavy";
+    try { localStorage.setItem("ticker-tema", nova); } catch (e) {}
+    nastavTemu(nova);
+  });
+
+  // Ak si nič nevybral, stránka sa riadi nastavením mobilu/počítača.
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", e => {
+    let ulozena = null;
+    try { ulozena = localStorage.getItem("ticker-tema"); } catch (err) {}
+    if (!ulozena) nastavTemu(e.matches ? "tmavy" : "svetly");
+  });
 
   function nakresliVsetko() {
     nakresliPas();
@@ -233,7 +297,7 @@
     pole.value = "";
   });
 
-  nakresliVsetko();
+  nastavTemu(document.documentElement.dataset.tema);
 </script>
 </body>
 </html>
