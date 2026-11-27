@@ -205,6 +205,7 @@
     white-space: nowrap;
     overflow: hidden;
   }
+  .pasmo-napis.otvorene { color: var(--tlmene); }
   .os { display: flex; justify-content: space-between; color: var(--tlmene); font-size: 0.72rem; }
   .chyba { color: var(--pokles); font-size: 0.9rem; padding: 20px 0; }
   .odober {
@@ -250,6 +251,7 @@
   .velky-graf { position: relative; min-height: 240px; }
   .velky-graf svg { width: 100%; display: block; overflow: visible; }
   .velky-graf text.pasmo { fill: var(--mimo); font-size: 10px; font-weight: 600; letter-spacing: 0.05em; }
+  .velky-graf text.pasmo.otvorene { fill: var(--tlmene); }
   .velky-graf text { fill: var(--tlmene); font-size: 11px; font-family: inherit; }
   .velky-graf .nacitavam { color: var(--tlmene); padding: 100px 0; text-align: center; }
   .suhrn { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 0.9rem; color: var(--tlmene); font-variant-numeric: tabular-nums; }
@@ -471,13 +473,14 @@
     const posledna = body[body.length - 1][1];
     svg += `<polyline points="${ciara}" fill="none" stroke="var(--${posledna >= u.vcera ? "rast" : "pokles"})" stroke-width="1.8" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>`;
     // Nápisy PREMARKET / AFTERHOURS ako text nad grafom (v SVG by sa písmo roztiahlo)
-    const napis = (od, po, text, skratka) => {
+    const napis = (od, po, text, skratka, trieda = "") => {
       const z = Math.max(x(od), 0) / S * 100, k = Math.min(x(po), S) / S * 100;
       if (k - z < 4) return "";
-      return `<span class="pasmo-napis" style="left:${z}%;width:${k - z}%">${k - z > 23 ? text : skratka}</span>`;
+      return `<span class="pasmo-napis${trieda}" style="left:${z}%;width:${k - z}%">${k - z > 23 ? text : skratka}</span>`;
     };
     let napisy = "";
     if (u.otvorenie > t0) napisy += napis(t0, u.otvorenie, "PREMARKET", "PRE");
+    if (t1 > u.otvorenie) napisy += napis(Math.max(u.otvorenie, t0), Math.min(u.zatvorenie, t1), "OTVORENÉ", "OTV", " otvorene");
     if (u.zatvorenie < t1) napisy += napis(u.zatvorenie, t1, "AFTERHOURS", "AH");
     return `<div class="minigraf">${svg}</svg>${napisy}</div>` +
       `<div class="os"><span>${cas(t0)}</span><span>otvorenie ${cas(u.otvorenie)}</span><span>${cas(t1)}</span></div>`;
@@ -676,14 +679,20 @@
     // premarket a afterhours: tmavší podklad s popisom (iba pri zobrazení „Deň“)
     if (den) {
       // Nápis je vždy – do úzkeho pásu sa zmestí aspoň skratka
+      const zmesti = (sirka, text) => sirka > text.length * 6.6 + 6;   // ~6,6 px na písmeno
       const pasmo = (od, po, text, skratka) => {
         const x1 = Math.max(x(od), L), x2 = Math.min(x(po), S - R);
         if (x2 - x1 < 2) return "";
-        const napis = x2 - x1 > 70 ? text : skratka;
+        const napis = zmesti(x2 - x1, text) ? text : skratka;
         return `<rect x="${x1}" y="0" width="${x2 - x1}" height="${V - D}" fill="var(--jemne)"/>` +
           `<text x="${Math.max((x1 + x2) / 2, L + 12)}" y="13" text-anchor="middle" class="pasmo">${napis}</text>`;
       };
       svg += pasmo(t0, den.otvorenie, "PREMARKET", "PRE");
+      // bežné obchodovanie – bez podkladu, iba nápis
+      const o1 = Math.max(x(Math.max(den.otvorenie, t0)), L), o2 = Math.min(x(Math.min(den.zatvorenie, t1)), S - R);
+      if (o2 - o1 > 20) {
+        svg += `<text x="${(o1 + o2) / 2}" y="13" text-anchor="middle" class="pasmo otvorene">${zmesti(o2 - o1, "OTVORENÉ") ? "OTVORENÉ" : "OTV"}</text>`;
+      }
       svg += pasmo(den.zatvorenie, t1, "AFTERHOURS", "AH");
       svg += `<line x1="${L}" x2="${S - R}" y1="${y(prepocet(vcera))}" y2="${y(prepocet(vcera))}" stroke="var(--tlmene)" stroke-dasharray="4 4"/>`;
     }
