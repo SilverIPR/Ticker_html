@@ -2,7 +2,8 @@
 <html lang="sk">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
 <title>Ticker – moje akcie NYSE</title>
 <style>
   :root {
@@ -14,6 +15,7 @@
     --okraj: #dde3ea;
   }
   * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
   body {
     margin: 0;
     font-family: "Segoe UI", system-ui, sans-serif;
@@ -24,6 +26,7 @@
     background: var(--karta);
     border-bottom: 1px solid var(--okraj);
     padding: 16px 24px;
+    padding-top: max(16px, env(safe-area-inset-top));
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -37,7 +40,8 @@
     padding: 8px 12px;
     border: 1px solid var(--okraj);
     border-radius: 8px;
-    width: 180px;
+    width: 200px;
+    font-size: 16px;            /* menej ako 16px = iPhone pri písaní priblíži stránku */
     text-transform: uppercase;
   }
   button {
@@ -55,7 +59,7 @@
   .napoveda { color: var(--tlmene); margin: 0 0 16px; font-size: 0.9rem; }
   .mriezka {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr));
     gap: 16px;
   }
   .karta {
@@ -72,19 +76,33 @@
     top: 6px;
     right: 6px;
     z-index: 2;
-    width: 28px;
-    height: 28px;
+    width: 36px;
+    height: 36px;
     padding: 0;
     border-radius: 50%;
     background: rgba(0, 0, 0, 0.06);
     color: var(--tlmene);
-    font-size: 1.1rem;
-    line-height: 28px;
+    font-size: 1.3rem;
+    line-height: 36px;
   }
   .odober:hover { background: #cf222e; color: white; }
   .prazdne { color: var(--tlmene); text-align: center; padding: 48px 0; }
   footer { color: var(--tlmene); font-size: 0.8rem; text-align: center; padding: 8px 24px 24px; }
   footer a { color: inherit; }
+
+  /* ---- Mobil (úzka obrazovka) ---- */
+  @media (max-width: 600px) {
+    header { padding: 12px 16px; gap: 10px; }
+    h1 { font-size: 1.2rem; }
+    form { margin-left: 0; width: 100%; }
+    input { flex: 1; width: auto; min-width: 0; padding: 12px; }
+    button { padding: 12px 18px; }
+    main { padding: 16px 12px; }
+    .napoveda { font-size: 0.85rem; }
+    .mriezka { gap: 12px; }
+    .karta { height: 200px; }
+    footer { padding-bottom: max(24px, env(safe-area-inset-bottom)); }
+  }
 </style>
 </head>
 <body>
@@ -104,7 +122,7 @@
   <p class="napoveda">
     Napíš skratku firmy z burzy NYSE (napr. <b>KO</b> = Coca-Cola) a stlač Pridaj.
     Firmy z inej burzy zadaj aj s burzou, napr. <b>NASDAQ:AAPL</b>.
-    Kliknutím na kartu otvoríš detail na TradingView.
+    Kliknutím (na mobile ťuknutím) na kartu otvoríš detail na TradingView.
   </p>
   <div class="mriezka" id="mriezka"></div>
 </main>
