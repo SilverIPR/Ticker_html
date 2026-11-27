@@ -206,7 +206,11 @@
     overflow: hidden;
   }
   .pasmo-napis.otvorene { color: var(--tlmene); }
-  .os { display: flex; justify-content: space-between; color: var(--tlmene); font-size: 0.72rem; }
+  /* časová os pod malým grafom – časy stoja presne pod miestom v grafe */
+  .os { position: relative; height: 1.2em; color: var(--tlmene); font-size: 0.72rem; white-space: nowrap; }
+  .os span { position: absolute; top: 0; }
+  .os .stred { transform: translateX(-50%); }
+  .os .koniec { right: 0; }
   .chyba { color: var(--pokles); font-size: 0.9rem; padding: 20px 0; }
   .odober {
     position: absolute;
@@ -483,7 +487,19 @@
     if (t1 > u.otvorenie) napisy += napis(Math.max(u.otvorenie, t0), Math.min(u.zatvorenie, t1), "OTVORENÉ", "OTV", " otvorene");
     if (u.zatvorenie < t1) napisy += napis(u.zatvorenie, t1, "AFTERHOURS", "AH");
     return `<div class="minigraf">${svg}</svg>${napisy}</div>` +
-      `<div class="os"><span>${cas(t0)}</span><span>otvorenie ${cas(u.otvorenie)}</span><span>${cas(t1)}</span></div>`;
+      casovaOs(t0, t1, u.otvorenie, u.zatvorenie, x(u.otvorenie) / S * 100, x(u.zatvorenie) / S * 100);
+  }
+
+  // Čas začiatku, otvorenia, zatvorenia a konca; čo by sa prekrývalo, vynecháme
+  function casovaOs(t0, t1, otvorenie, zatvorenie, pOtv, pZatv) {
+    const casti = [];
+    const otvVGrafe = otvorenie > t0 && otvorenie < t1;
+    const zatvVGrafe = zatvorenie > t0 && zatvorenie < t1;
+    if (!otvVGrafe || pOtv > 20) casti.push(`<span style="left:0">${cas(t0)}</span>`);
+    if (otvVGrafe) casti.push(`<span class="stred" style="left:${pOtv}%">otv. ${cas(otvorenie)}</span>`);
+    if (zatvVGrafe) casti.push(`<span class="stred" style="left:${pZatv}%">zatv. ${cas(zatvorenie)}</span>`);
+    if (!zatvVGrafe || pZatv < 80) casti.push(`<span class="koniec">${cas(t1)}</span>`);
+    return `<div class="os">${casti.join("")}</div>`;
   }
 
   // ---- Karty ----
@@ -712,7 +728,11 @@
     const popis = (t) => rozsah === "1d" ? cas(t) : rozsah === "5d" ? datum(t) + " " + cas(t)
                        : datum(t, rozsah === "1y" || rozsah === "5y" || rozsah === "6mo");
     svg += `<text x="${L}" y="${V - 6}">${popis(t0)}</text>`;
-    if (den) svg += `<text x="${x(den.otvorenie)}" y="${V - 6}" text-anchor="middle">${cas(den.otvorenie)}</text>`;
+    if (den) {
+      if (den.otvorenie > t0) svg += `<text x="${x(den.otvorenie)}" y="${V - 6}" text-anchor="middle">${cas(den.otvorenie)}</text>`;
+      const xz = x(den.zatvorenie);
+      if (den.zatvorenie < t1 && S - R - xz > 45) svg += `<text x="${xz}" y="${V - 6}" text-anchor="middle">${cas(den.zatvorenie)}</text>`;
+    }
     svg += `<text x="${S - R}" y="${V - 6}" text-anchor="end">${popis(t1)}</text>`;
     miesto.innerHTML = svg + "</svg>";
 
