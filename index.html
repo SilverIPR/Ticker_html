@@ -103,6 +103,8 @@
     height: 230px;
   }
   .karta .widget { height: 100%; }
+  /* Bez tohto by prehliadač v tmavom režime podložil widgety bielou farbou */
+  .tradingview-widget-container iframe { color-scheme: normal; }
   .odober {
     position: absolute;
     top: 6px;
@@ -169,7 +171,7 @@
 <script>
   // Zoznam sledovaných akcií sa ukladá v prehliadači (localStorage).
   const KLUC = "ticker-zoznam";
-  const ZACIATOCNY_ZOZNAM = ["NYSE:KO", "NYSE:WMT", "NYSE:JPM", "NYSE:DIS", "NYSE:NKE", "NYSE:IBM"];
+  const ZACIATOCNY_ZOZNAM = ["NYSE:KO", "NYSE:MCD", "NYSE:JPM", "NYSE:DIS", "NYSE:NKE", "NYSE:IBM"];
 
   let zoznam = JSON.parse(localStorage.getItem(KLUC) || "null") || ZACIATOCNY_ZOZNAM;
 
