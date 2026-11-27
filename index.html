@@ -652,14 +652,16 @@
     let svg = `<svg viewBox="0 0 ${S} ${V}" style="height:${V}px" role="img" aria-label="Graf ceny">`;
     // premarket a afterhours: tmavší podklad s popisom (iba pri zobrazení „Deň“)
     if (den) {
-      const pasmo = (od, po, text) => {
+      // Nápis je vždy – do úzkeho pásu sa zmestí aspoň skratka
+      const pasmo = (od, po, text, skratka) => {
         const x1 = Math.max(x(od), L), x2 = Math.min(x(po), S - R);
         if (x2 - x1 < 2) return "";
+        const napis = x2 - x1 > 70 ? text : skratka;
         return `<rect x="${x1}" y="0" width="${x2 - x1}" height="${V - D}" fill="var(--jemne)"/>` +
-          (x2 - x1 > 70 ? `<text x="${(x1 + x2) / 2}" y="13" text-anchor="middle" class="pasmo">${text}</text>` : "");
+          `<text x="${Math.max((x1 + x2) / 2, L + 12)}" y="13" text-anchor="middle" class="pasmo">${napis}</text>`;
       };
-      svg += pasmo(t0, den.otvorenie, "PREMARKET");
-      svg += pasmo(den.zatvorenie, t1, "AFTERHOURS");
+      svg += pasmo(t0, den.otvorenie, "PREMARKET", "PRE");
+      svg += pasmo(den.zatvorenie, t1, "AFTERHOURS", "AH");
       svg += `<line x1="${L}" x2="${S - R}" y1="${y(prepocet(vcera))}" y2="${y(prepocet(vcera))}" stroke="var(--tlmene)" stroke-dasharray="4 4"/>`;
     }
     // vodorovné čiary mriežky s cenami
