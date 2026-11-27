@@ -1,0 +1,126 @@
+<?php
+/*
+ * Ticker – prostredník medzi stránkou a Yahoo Finance.
+ *
+ * Stránka (GitHub Pages) sa spýta:  yahoo.php?s=KO,MCD,TSLA
+ * a tento skript vráti ceny vrátane premarketu a afterhours v JSON.
+ * Prehliadač nesmie čítať Yahoo priamo, preto to robí server.
+ *
+ * Robí to isté ako server.py – ten slúži iba na skúšanie na počítači.
+ */
+
+const PAMAT_SEKUND = 60;          // tú istú akciu sa Yahoo pýtame najviac raz za minútu
+const MAX_SKRATIEK = 30;
+const POVOLENE_STRANKY = [        // odkiaľ sa stránka môže pýtať
+    'https://silveripr.github.io',
+    'http://localhost:8000',
+];
+
+header('Content-Type: application/json; charset=utf-8');
+header('Cache-Control: no-store');
+$povod = $_SERVER['HTTP_ORIGIN'] ?? '';
+if (in_array($povod, POVOLENE_STRANKY, true)) {
+    header('Access-Control-Allow-Origin: ' . $povod);
+    header('Vary: Origin');
+}
+
+// --- Skratky z adresy -------------------------------------------------------
+$skratky = [];
+foreach (explode(',', strtoupper($_GET['s'] ?? '')) as $s) {
+    if (preg_match('/^[A-Z0-9.\-^=]{1,15}$/', $s) && !in_array($s, $skratky, true)) {
+        $skratky[] = $s;
+    }
+}
+$skratky = array_slice($skratky, 0, MAX_SKRATIEK);
+
+// --- Pamäť (cache) v priečinku vedľa skriptu --------------------------------
+$priecinok_pamate = __DIR__ . '/pamat';
+if (!is_dir($priecinok_pamate)) {
+    @mkdir($priecinok_pamate, 0755);
+}
+
+function stiahni_z_yahoo(string $skratka): array
+{
+    $adresa = 'https://query1.finance.yahoo.com/v8/finance/chart/' . rawurlencode($skratka)
+            . '?range=1d&interval=5m&includePrePost=true';
+    $ch = curl_init($adresa);
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_TIMEOUT => 10,
+        CURLOPT_USERAGENT => 'Mozilla/5.0',
+        CURLOPT_FOLLOWLOCATION => true,
+    ]);
+    $text = curl_exec($ch);
+    $kod = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+
+    if ($text === false) {
+        return ['skratka' => $skratka, 'chyba' => 'spojenie zlyhalo: ' . curl_error($ch)];
+    }
+    if ($kod !== 200) {
+        return ['skratka' => $skratka, 'chyba' => "Yahoo odpovedal $kod"];
+    }
+    $vysledok = json_decode($text, true)['chart']['result'][0] ?? null;
+    if (!$vysledok) {
+        return ['skratka' => $skratka, 'chyba' => 'neznáma skratka'];
+    }
+
+    $meta = $vysledok['meta'];
+    $zaciatok = $meta['currentTradingPeriod']['regular']['start'];
+    $koniec = $meta['currentTradingPeriod']['regular']['end'];
+
+    $casy = $vysledok['timestamp'] ?? [];
+    $ceny = $vysledok['indicators']['quote'][0]['close'] ?? [];
+    $body = [];
+    foreach ($casy as $i => $t) {
+        if (isset($ceny[$i])) {
+            $body[] = [$t, round($ceny[$i], 4)];
+        }
+    }
+
+    $cena = $meta['regularMarketPrice'];
+    $vcera = $meta['chartPreviousClose'] ?? $meta['previousClose'] ?? $cena;
+
+    // Predĺžené obchodovanie: posledná cena pred otvorením alebo po zatvorení burzy
+    $mimo = null;
+    if ($body) {
+        [$posledny_cas, $posledna_cena] = end($body);
+        if ($posledny_cas < $zaciatok) {
+            $mimo = ['typ' => 'premarket', 'cena' => $posledna_cena,
+                     'zmena' => ($posledna_cena - $vcera) / $vcera * 100];
+        } elseif ($posledny_cas >= $koniec) {
+            $mimo = ['typ' => 'afterhours', 'cena' => $posledna_cena,
+                     'zmena' => ($posledna_cena - $cena) / $cena * 100];
+        }
+    }
+
+    return [
+        'skratka' => $meta['symbol'],
+        'nazov' => $meta['shortName'] ?? $meta['longName'] ?? $meta['symbol'],
+        'burza' => $meta['fullExchangeName'] ?? '',
+        'mena' => $meta['currency'] ?? '',
+        'cena' => $cena,
+        'vcera' => $vcera,
+        'zmena' => ($cena - $vcera) / $vcera * 100,
+        'mimo' => $mimo,
+        'otvorenie' => $zaciatok,
+        'zatvorenie' => $koniec,
+        'graf' => $body,
+        'cas' => time(),
+    ];
+}
+
+$vystup = [];
+foreach ($skratky as $skratka) {
+    $subor = $priecinok_pamate . '/' . preg_replace('/[^A-Z0-9]/', '_', $skratka) . '.json';
+    if (is_file($subor) && time() - filemtime($subor) < PAMAT_SEKUND) {
+        $vystup[] = json_decode(file_get_contents($subor), true);
+        continue;
+    }
+    $udaje = stiahni_z_yahoo($skratka);
+    if (!isset($udaje['chyba'])) {          // chyby si nepamätáme, nabudúce skúsime znova
+        @file_put_contents($subor, json_encode($udaje));
+    }
+    $vystup[] = $udaje;
+}
+
+echo json_encode($vystup);

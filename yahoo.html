@@ -220,6 +220,10 @@
   const KLUC = "ticker-yahoo-zoznam";
   const ZACIATOCNY_ZOZNAM = ["KO", "MCD", "JPM", "DIS", "NKE", "IBM"];
   const OBNOVIT_KAZDYCH_MS = 60 * 1000;
+  // Odkiaľ brať ceny: na GitHub Pages z hostingu, na počítači zo server.py
+  const ADRESA_DAT = location.hostname.endsWith("github.io")
+    ? "https://racianska.vietnamway.sk/ticker/yahoo.php"
+    : "yahoo.php";
 
   let zoznam = ZACIATOCNY_ZOZNAM.slice();
   try { zoznam = JSON.parse(localStorage.getItem(KLUC)) || zoznam; } catch (e) {}
@@ -237,7 +241,7 @@
 
   // ---- Stiahnutie údajov cez náš server (yahoo.php) ----
   async function stiahni(skratky) {
-    const odpoved = await fetch("yahoo.php?s=" + encodeURIComponent(skratky.join(",")));
+    const odpoved = await fetch(ADRESA_DAT + "?s=" + encodeURIComponent(skratky.join(",")));
     if (!odpoved.ok) throw new Error("server odpovedal " + odpoved.status);
     return odpoved.json();
   }
@@ -252,7 +256,7 @@
         "Aktualizované o " + new Date().toLocaleTimeString("sk-SK");
     } catch (e) {
       document.getElementById("sprava").textContent =
-        "Nepodarilo sa spojiť so serverom. Beží server.py?";
+        "Nepodarilo sa načítať ceny. Skús to o chvíľu znova.";
     }
     nakresli();
   }
