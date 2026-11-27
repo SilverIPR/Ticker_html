@@ -2,8 +2,8 @@
 /*
  * Ticker – prostredník medzi stránkou a Yahoo Finance.
  *
- * Stránka (GitHub Pages) sa spýta:  yahoo.php?s=KO,MCD,TSLA
- * a tento skript vráti ceny vrátane premarketu a afterhours v JSON.
+ * Stránka sa spýta:  yahoo.php?s=KO,MCD,TSLA      ceny dnes vrátane premarketu a afterhours
+ *                    yahoo.php?graf=KO&r=1mo       dlhší graf (r = 5d, 1mo, 6mo, 1y, 5y)
  * Prehliadač nesmie čítať Yahoo priamo, preto to robí server.
  *
  * Robí to isté ako server.py – ten slúži iba na skúšanie na počítači.
@@ -24,6 +24,12 @@ if (in_array($povod, POVOLENE_STRANKY, true)) {
     header('Vary: Origin');
 }
 
+// rozsah grafu -> [interval, koľko sekúnd si odpoveď pamätať]
+const ROZSAHY = [
+    '5d' => ['15m', 300], '1mo' => ['1d', 1800], '6mo' => ['1d', 3600],
+    '1y' => ['1d', 3600], '5y' => ['1wk', 3600],
+];
+
 // --- Skratky z adresy -------------------------------------------------------
 $skratky = [];
 foreach (explode(',', strtoupper($_GET['s'] ?? '')) as $s) {
@@ -39,10 +45,12 @@ if (!is_dir($priecinok_pamate)) {
     @mkdir($priecinok_pamate, 0755);
 }
 
-function stiahni_z_yahoo(string $skratka): array
+function stiahni_z_yahoo(string $skratka, string $rozsah = '1d'): array
 {
+    $dnes = $rozsah === '1d';
+    $interval = $dnes ? '5m' : ROZSAHY[$rozsah][0];
     $adresa = 'https://query1.finance.yahoo.com/v8/finance/chart/' . rawurlencode($skratka)
-            . '?range=1d&interval=5m&includePrePost=true';
+            . "?range=$rozsah&interval=$interval&includePrePost=" . ($dnes ? 'true' : 'false');
     $ch = curl_init($adresa);
     curl_setopt_array($ch, [
         CURLOPT_RETURNTRANSFER => true,
@@ -77,6 +85,11 @@ function stiahni_z_yahoo(string $skratka): array
         }
     }
 
+    if (!$dnes) {
+        return ['skratka' => $meta['symbol'], 'mena' => $meta['currency'] ?? '',
+                'rozsah' => $rozsah, 'body' => $body];
+    }
+
     $cena = $meta['regularMarketPrice'];
     $vcera = $meta['chartPreviousClose'] ?? $meta['previousClose'] ?? $cena;
 
@@ -109,6 +122,28 @@ function stiahni_z_yahoo(string $skratka): array
     ];
 }
 
+// --- Dlhší graf -------------------------------------------------------------
+$graf = strtoupper($_GET['graf'] ?? '');
+if ($graf !== '') {
+    $rozsah = $_GET['r'] ?? '1mo';
+    if (!preg_match('/^[A-Z0-9.\-^=]{1,15}$/', $graf) || !isset(ROZSAHY[$rozsah])) {
+        echo json_encode(['chyba' => 'zlá požiadavka']);
+        exit;
+    }
+    $subor = $priecinok_pamate . '/' . preg_replace('/[^A-Z0-9]/', '_', $graf) . "_$rozsah.json";
+    if (is_file($subor) && time() - filemtime($subor) < ROZSAHY[$rozsah][1]) {
+        echo file_get_contents($subor);
+        exit;
+    }
+    $udaje = stiahni_z_yahoo($graf, $rozsah);
+    if (!isset($udaje['chyba'])) {
+        @file_put_contents($subor, json_encode($udaje));
+    }
+    echo json_encode($udaje);
+    exit;
+}
+
+// --- Ceny dnes --------------------------------------------------------------
 $vystup = [];
 foreach ($skratky as $skratka) {
     $subor = $priecinok_pamate . '/' . preg_replace('/[^A-Z0-9]/', '_', $skratka) . '.json';

@@ -1,31 +1,35 @@
 // Ticker – prostredník medzi stránkou a Yahoo Finance (Cloudflare Worker).
-// Robí to isté ako yahoo.php: stránka sa spýta  ?s=KO,MCD,TSLA
-// a dostane ceny vrátane premarketu a afterhours v JSON.
 //
-// Celý tento súbor skopíruj do editora na Cloudflare a klikni Deploy.
+//   ?s=KO,MCD,TSLA        ceny dnes vrátane premarketu a afterhours
+//   ?graf=KO&r=1mo        dlhší graf (r = 5d, 1mo, 6mo, 1y, 5y)
+//
+// Celý tento súbor skopíruj do editora na Cloudflare a klikni Nasadiť.
 
-const PAMAT_SEKUND = 60;     // tú istú akciu sa Yahoo pýtame najviac raz za minútu
 const MAX_SKRATIEK = 30;
 const POVOLENE_STRANKY = [   // odkiaľ sa stránka môže pýtať
   "https://silveripr.github.io",
   "http://localhost:8000",
 ];
+// rozsah grafu -> [interval, koľko sekúnd si odpoveď pamätať]
+const ROZSAHY = {
+  "5d": ["15m", 300],
+  "1mo": ["1d", 1800],
+  "6mo": ["1d", 3600],
+  "1y": ["1d", 3600],
+  "5y": ["1wk", 3600],
+};
+const SKRATKA = /^[A-Z0-9.\-^=]{1,15}$/;
 
-async function stiahniZYahoo(skratka) {
+async function yahoo(skratka, rozsah, interval, prePost, pamat) {
   const adresa = "https://query1.finance.yahoo.com/v8/finance/chart/" +
-    encodeURIComponent(skratka) + "?range=1d&interval=5m&includePrePost=true";
+    encodeURIComponent(skratka) + `?range=${rozsah}&interval=${interval}&includePrePost=${prePost}`;
   const odpoved = await fetch(adresa, {
     headers: { "User-Agent": "Mozilla/5.0" },
-    cf: { cacheTtl: PAMAT_SEKUND, cacheEverything: true },   // pamäť na 1 minútu
+    cf: { cacheTtl: pamat, cacheEverything: true },
   });
-  if (!odpoved.ok) return { skratka, chyba: "Yahoo odpovedal " + odpoved.status };
-
+  if (!odpoved.ok) throw new Error("Yahoo odpovedal " + odpoved.status);
   const vysledok = (await odpoved.json())?.chart?.result?.[0];
-  if (!vysledok) return { skratka, chyba: "neznáma skratka" };
-
-  const meta = vysledok.meta;
-  const zaciatok = meta.currentTradingPeriod.regular.start;
-  const koniec = meta.currentTradingPeriod.regular.end;
+  if (!vysledok) throw new Error("neznáma skratka");
 
   const casy = vysledok.timestamp || [];
   const ceny = vysledok.indicators?.quote?.[0]?.close || [];
@@ -33,7 +37,13 @@ async function stiahniZYahoo(skratka) {
   casy.forEach((t, i) => {
     if (ceny[i] != null) body.push([t, Math.round(ceny[i] * 10000) / 10000]);
   });
+  return { meta: vysledok.meta, body };
+}
 
+async function dnes(skratka) {
+  const { meta, body } = await yahoo(skratka, "1d", "5m", true, 60);
+  const zaciatok = meta.currentTradingPeriod.regular.start;
+  const koniec = meta.currentTradingPeriod.regular.end;
   const cena = meta.regularMarketPrice;
   const vcera = meta.chartPreviousClose ?? meta.previousClose ?? cena;
 
@@ -64,18 +74,30 @@ async function stiahniZYahoo(skratka) {
   };
 }
 
+async function dlhyGraf(skratka, rozsah) {
+  const [interval, pamat] = ROZSAHY[rozsah];
+  const { meta, body } = await yahoo(skratka, rozsah, interval, false, pamat);
+  return { skratka: meta.symbol, mena: meta.currency || "", rozsah, body };
+}
+
+async function odpovedz(adresa) {
+  const graf = (adresa.searchParams.get("graf") || "").toUpperCase();
+  if (graf) {
+    const rozsah = adresa.searchParams.get("r") || "1mo";
+    if (!SKRATKA.test(graf) || !ROZSAHY[rozsah]) return { chyba: "zlá požiadavka" };
+    return dlhyGraf(graf, rozsah).catch(e => ({ skratka: graf, chyba: String(e.message || e) }));
+  }
+  const skratky = [...new Set(
+    (adresa.searchParams.get("s") || "").toUpperCase().split(",").filter(s => SKRATKA.test(s))
+  )].slice(0, MAX_SKRATIEK);
+  return Promise.all(skratky.map(s =>
+    dnes(s).catch(e => ({ skratka: s, chyba: String(e.message || e) }))
+  ));
+}
+
 export default {
   async fetch(request) {
-    const adresa = new URL(request.url);
-    const skratky = [...new Set(
-      (adresa.searchParams.get("s") || "").toUpperCase().split(",")
-        .filter(s => /^[A-Z0-9.\-^=]{1,15}$/.test(s))
-    )].slice(0, MAX_SKRATIEK);
-
-    const vystup = await Promise.all(skratky.map(s =>
-      stiahniZYahoo(s).catch(e => ({ skratka: s, chyba: String(e) }))
-    ));
-
+    const vystup = await odpovedz(new URL(request.url));
     const hlavicky = {
       "Content-Type": "application/json; charset=utf-8",
       "Cache-Control": "no-store",

@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#ffffff">
+<link rel="icon" href="ikona.svg" type="image/svg+xml">
 <title>Ticker – moje akcie</title>
 <script>
   // Tému nastavíme hneď, aby stránka pri načítaní nezablikala na bielo.
@@ -26,6 +27,7 @@
     --rast: #0f8a5f;
     --pokles: #d1323c;
     --mimo: #b26a00;
+    --tien: rgba(16, 24, 40, 0.25);
     color-scheme: light;
   }
   :root[data-tema="tmavy"] {
@@ -39,6 +41,7 @@
     --rast: #2ec27e;
     --pokles: #ff6b6b;
     --mimo: #f0a83a;
+    --tien: rgba(0, 0, 0, 0.6);
     color-scheme: dark;
   }
   * { box-sizing: border-box; }
@@ -70,17 +73,17 @@
     font-size: 1.2rem;
   }
   form { display: flex; gap: 8px; margin-left: auto; }
-  input {
+  input, select {
     background: var(--pozadie);
     color: var(--text);
     font: inherit;
+    font-size: 16px;            /* menej ako 16px = iPhone pri písaní priblíži stránku */
     padding: 8px 12px;
     border: 1px solid var(--okraj);
     border-radius: 8px;
-    width: 200px;
-    font-size: 16px;            /* menej ako 16px = iPhone pri písaní priblíži stránku */
-    text-transform: uppercase;
   }
+  input { width: 200px; text-transform: uppercase; }
+  select { padding: 6px 8px; font-size: 0.9rem; }
   button {
     font: inherit;
     padding: 8px 16px;
@@ -91,10 +94,16 @@
     cursor: pointer;
   }
   button:hover { filter: brightness(1.1); }
+  button:focus-visible, select:focus-visible, input:focus-visible, .karta:focus-visible {
+    outline: 2px solid var(--akcent);
+    outline-offset: 2px;
+  }
+
+  /* ---- Riadok so stavom burzy a nastaveniami ---- */
   .stav {
     display: flex;
     flex-wrap: wrap;
-    gap: 4px 16px;
+    gap: 8px 16px;
     align-items: center;
     padding: 10px 24px;
     background: var(--karta);
@@ -115,6 +124,20 @@
   .trh.otvoreny::before { background: var(--rast); }
   .trh.mimo::before { background: var(--mimo); }
   .sprava { color: var(--pokles); }
+  .nastavenia { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin-left: auto; }
+  .nastavenia label { display: flex; align-items: center; gap: 6px; }
+  .prepinac { display: inline-flex; border: 1px solid var(--okraj); border-radius: 8px; overflow: hidden; }
+  .prepinac button {
+    border-radius: 0;
+    padding: 5px 10px;
+    background: transparent;
+    color: var(--tlmene);
+    font-size: 0.85rem;
+  }
+  .prepinac button[aria-pressed="true"] { background: var(--akcent); color: white; }
+  .zvoncek { padding: 5px 10px; background: var(--jemne); color: var(--text); font-size: 0.85rem; }
+
+  /* ---- Karty ---- */
   main { padding: 24px; }
   .mriezka {
     display: grid;
@@ -130,14 +153,15 @@
     background: var(--karta);
     border: 1px solid var(--okraj);
     border-radius: 12px;
-    color: inherit;
-    text-decoration: none;
+    cursor: pointer;
   }
   .karta:hover { border-color: var(--akcent); }
+  .karta.pozor-hore { border-color: var(--rast); box-shadow: inset 0 0 0 1px var(--rast); }
+  .karta.pozor-dole { border-color: var(--pokles); box-shadow: inset 0 0 0 1px var(--pokles); }
   .hlavicka { display: flex; align-items: baseline; gap: 8px; padding-right: 36px; min-width: 0; }
   .symbol { font-weight: 700; font-size: 1.1rem; }
   .nazov { color: var(--tlmene); font-size: 0.85rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .cena { display: flex; align-items: baseline; gap: 10px; font-variant-numeric: tabular-nums; }
+  .cena { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; font-variant-numeric: tabular-nums; }
   .cena b { font-size: 1.6rem; font-weight: 600; }
   .mena { color: var(--tlmene); font-size: 0.8rem; }
   .hore { color: var(--rast); }
@@ -157,6 +181,15 @@
     text-transform: uppercase;
     color: var(--mimo);
   }
+  .odznak {
+    font-size: 0.72rem;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 999px;
+    color: white;
+  }
+  .odznak.hore { background: var(--rast); color: var(--karta); }
+  .odznak.dole { background: var(--pokles); color: var(--karta); }
   .karta svg { width: 100%; height: 90px; display: block; }
   .os { display: flex; justify-content: space-between; color: var(--tlmene); font-size: 0.72rem; }
   .chyba { color: var(--pokles); font-size: 0.9rem; padding: 20px 0; }
@@ -176,17 +209,51 @@
   .odober:hover { background: var(--pokles); color: white; }
   .prazdne { color: var(--tlmene); text-align: center; padding: 48px 0; }
   footer { color: var(--tlmene); font-size: 0.8rem; text-align: center; padding: 8px 24px 24px; }
+  footer a { color: inherit; }
+
+  /* ---- Okno s detailom (dlhší graf) ---- */
+  dialog {
+    width: min(720px, calc(100% - 24px));
+    padding: 0;
+    border: 1px solid var(--okraj);
+    border-radius: 14px;
+    background: var(--karta);
+    color: var(--text);
+    box-shadow: 0 20px 60px var(--tien);
+  }
+  dialog::backdrop { background: var(--tien); }
+  .detail { position: relative; display: flex; flex-direction: column; gap: 12px; padding: 18px 20px 20px; }
+  .detail .hlavicka { padding-right: 44px; flex-wrap: wrap; }
+  .detail .zavriet { top: 12px; right: 12px; }
+  .rozsahy { display: flex; flex-wrap: wrap; gap: 6px; }
+  .rozsahy button {
+    padding: 6px 12px;
+    background: var(--jemne);
+    color: var(--text);
+    font-size: 0.9rem;
+  }
+  .rozsahy button[aria-pressed="true"] { background: var(--akcent); color: white; }
+  .velky-graf { position: relative; min-height: 240px; }
+  .velky-graf svg { width: 100%; height: 240px; display: block; overflow: visible; }
+  .velky-graf text { fill: var(--tlmene); font-size: 11px; font-family: inherit; }
+  .velky-graf .nacitavam { color: var(--tlmene); padding: 100px 0; text-align: center; }
+  .suhrn { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 0.9rem; color: var(--tlmene); font-variant-numeric: tabular-nums; }
+  .suhrn b { color: var(--text); font-weight: 600; }
+  .odkaz { color: var(--akcent); font-size: 0.9rem; }
 
   @media (max-width: 600px) {
     header { padding: 12px 16px; gap: 10px; }
     h1 { font-size: 1.2rem; }
     form { margin-left: 0; width: 100%; }
     input { flex: 1; width: auto; min-width: 0; padding: 12px; }
-    button { padding: 12px 18px; }
+    form button { padding: 12px 18px; }
     .tema { margin-left: auto; }
     .stav { padding: 8px 16px; }
+    .nastavenia { margin-left: 0; width: 100%; }
     main { padding: 16px 12px; }
     .mriezka { gap: 12px; }
+    .detail { padding: 16px 14px; }
+    .velky-graf svg { height: 200px; }
     footer { padding-bottom: max(24px, env(safe-area-inset-bottom)); }
   }
 </style>
@@ -206,6 +273,31 @@
   <span class="trh" id="trh">Načítavam …</span>
   <span id="aktualizovane"></span>
   <span class="sprava" id="sprava"></span>
+  <div class="nastavenia">
+    <label>Zoradiť
+      <select id="zoradenie">
+        <option value="moje">moje poradie</option>
+        <option value="rast">najväčší rast</option>
+        <option value="pokles">najväčší pokles</option>
+        <option value="pohyb">najväčší pohyb</option>
+        <option value="abeceda">podľa abecedy</option>
+      </select>
+    </label>
+    <span class="prepinac" role="group" aria-label="Mena">
+      <button type="button" data-mena="povodna" aria-pressed="true">USD</button>
+      <button type="button" data-mena="EUR" aria-pressed="false">EUR</button>
+    </span>
+    <label>Upozorniť pri
+      <select id="prah">
+        <option value="0">vypnuté</option>
+        <option value="2">±2 %</option>
+        <option value="3">±3 %</option>
+        <option value="5">±5 %</option>
+        <option value="10">±10 %</option>
+      </select>
+    </label>
+    <button type="button" class="zvoncek" id="notifikacie" hidden>🔔 Povoliť oznámenia</button>
+  </div>
 </div>
 
 <main>
@@ -213,11 +305,30 @@
 </main>
 
 <footer>
-  Ceny: Yahoo Finance. Graf ukazuje dnešný deň po 5 minútach, tmavší podklad = premarket a afterhours.
+  Ceny: Yahoo Finance. Graf na karte ukazuje dnešný deň po 5 minútach, tmavší podklad = premarket a afterhours.
+  Ťuknutím na kartu otvoríš dlhší graf.
 </footer>
 
+<dialog id="okno" aria-labelledby="okno-nadpis">
+  <div class="detail">
+    <button type="button" class="odober zavriet" id="zavriet" aria-label="Zavrieť">×</button>
+    <div class="hlavicka"><span class="symbol" id="okno-nadpis"></span><span class="nazov" id="okno-nazov"></span></div>
+    <div class="cena" id="okno-cena"></div>
+    <div class="rozsahy" id="rozsahy" role="group" aria-label="Obdobie grafu">
+      <button type="button" data-r="1d">Deň</button>
+      <button type="button" data-r="5d">Týždeň</button>
+      <button type="button" data-r="1mo">Mesiac</button>
+      <button type="button" data-r="6mo">6 mesiacov</button>
+      <button type="button" data-r="1y">Rok</button>
+      <button type="button" data-r="5y">5 rokov</button>
+    </div>
+    <div class="velky-graf" id="velky-graf"></div>
+    <div class="suhrn" id="suhrn"></div>
+    <a class="odkaz" id="okno-odkaz" target="_blank" rel="noopener">Otvoriť na Yahoo Finance ↗</a>
+  </div>
+</dialog>
+
 <script>
-  const KLUC = "ticker-yahoo-zoznam";
   const ZACIATOCNY_ZOZNAM = ["KO", "MCD", "JPM", "DIS", "NKE", "IBM"];
   const OBNOVIT_KAZDYCH_MS = 60 * 1000;
   // Odkiaľ brať ceny: na GitHub Pages z Cloudflare Workera, na počítači zo server.py
@@ -225,43 +336,86 @@
     ? "https://ticker.krasnan-ipr.workers.dev/"
     : "yahoo.php";
 
-  let zoznam = ZACIATOCNY_ZOZNAM.slice();
-  try { zoznam = JSON.parse(localStorage.getItem(KLUC)) || zoznam; } catch (e) {}
-  let udaje = {};   // skratka -> posledné údaje zo servera
-
-  function uloz() {
-    try { localStorage.setItem(KLUC, JSON.stringify(zoznam)); } catch (e) {}
+  // ---- Uložené nastavenia (pamätá si ich prehliadač) ----
+  function nacitaj(kluc, predvolene) {
+    try {
+      const hodnota = JSON.parse(localStorage.getItem(kluc));
+      return hodnota ?? predvolene;
+    } catch (e) { return predvolene; }
+  }
+  function uloz(kluc, hodnota) {
+    try { localStorage.setItem(kluc, JSON.stringify(hodnota)); } catch (e) {}
   }
 
-  // ---- Pomocné funkcie na formátovanie ----
+  let zoznam = nacitaj("ticker-yahoo-zoznam", ZACIATOCNY_ZOZNAM.slice());
+  let nastavenia = Object.assign({ zoradenie: "moje", mena: "povodna", prah: 3 },
+                                 nacitaj("ticker-nastavenia", {}));
+  let udaje = {};   // skratka -> posledné údaje zo servera
+  let kurzy = {};   // mena -> koľko EUR stojí 1 jednotka (napr. USD -> 0,91)
+
+  // ---- Formátovanie ----
   const cislo = (x) => x.toLocaleString("sk-SK", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const percento = (x) => (x >= 0 ? "+" : "") + cislo(x) + " %";
   const smer = (x) => (x >= 0 ? "hore" : "dole");
   const cas = (t) => new Date(t * 1000).toLocaleTimeString("sk-SK", { hour: "2-digit", minute: "2-digit" });
+  const datum = (t, sRokom) => new Date(t * 1000).toLocaleDateString("sk-SK",
+    sRokom ? { day: "numeric", month: "numeric", year: "numeric" } : { day: "numeric", month: "numeric" });
+  const bezpecne = (text) => String(text).replace(/[&<>"]/g, z => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[z]));
 
-  // ---- Stiahnutie údajov cez náš server (yahoo.php) ----
-  async function stiahni(skratky) {
-    const odpoved = await fetch(ADRESA_DAT + "?s=" + encodeURIComponent(skratky.join(",")));
+  // ---- Mena: pôvodná (väčšinou USD) alebo prepočet na EUR ----
+  function vMene(cena, mena) {
+    if (nastavenia.mena === "EUR" && mena !== "EUR" && kurzy[mena]) {
+      return { cena: cena * kurzy[mena], mena: "EUR" };
+    }
+    return { cena, mena };
+  }
+
+  // Celková zmena od včerajšieho zatvorenia vrátane premarketu / afterhours
+  function zmenaOdVcera(u) {
+    return u.mimo ? (u.mimo.cena - u.vcera) / u.vcera * 100 : u.zmena;
+  }
+
+  // ---- Komunikácia so serverom ----
+  async function ziskaj(parametre) {
+    const odpoved = await fetch(ADRESA_DAT + "?" + parametre);
     if (!odpoved.ok) throw new Error("server odpovedal " + odpoved.status);
     return odpoved.json();
   }
 
   async function obnov() {
     if (zoznam.length === 0) { nakresli(); return; }
+    // Okrem akcií si vypýtame aj kurzy mien na EUR (napr. USDEUR=X)
+    const meny = new Set(Object.values(udaje).map(u => u.mena).filter(m => m && m !== "EUR"));
+    if (meny.size === 0) meny.add("USD");
+    const zoznamMien = [...meny];
+    const kurzoveSkratky = zoznamMien.map(m => m.toUpperCase() + "EUR=X");
     try {
-      const vysledky = await stiahni(zoznam);
-      for (const u of vysledky) udaje[u.skratka.toUpperCase()] = u;
+      // Server vracia výsledky v rovnakom poradí, v akom sme sa pýtali
+      // (Yahoo totiž napr. USDEUR=X premenuje na EUR=X).
+      const akcie = zoznam.slice();   // zoznam sa môže počas čakania zmeniť
+      const vysledky = await ziskaj("s=" + encodeURIComponent(akcie.concat(kurzoveSkratky).join(",")));
+      vysledky.forEach((u, i) => {
+        if (i < akcie.length) { if (zoznam.includes(akcie[i])) udaje[akcie[i]] = u; }
+        else if (!u.chyba) kurzy[zoznamMien[i - akcie.length]] = u.cena;
+      });
+      // Mena, ktorú sme ešte nepoznali (napr. GBP) → kurz si vypýtame hneď
+      const chyba = [...new Set(Object.values(udaje).map(u => u.mena))]
+        .filter(m => m && m !== "EUR" && !(m in kurzy) && !meny.has(m));
+      if (chyba.length) {
+        const doplnok = await ziskaj("s=" + encodeURIComponent(chyba.map(m => m.toUpperCase() + "EUR=X").join(",")));
+        doplnok.forEach((u, i) => { if (!u.chyba) kurzy[chyba[i]] = u.cena; });
+      }
       document.getElementById("sprava").textContent = "";
       document.getElementById("aktualizovane").textContent =
         "Aktualizované o " + new Date().toLocaleTimeString("sk-SK");
     } catch (e) {
-      document.getElementById("sprava").textContent =
-        "Nepodarilo sa načítať ceny. Skús to o chvíľu znova.";
+      document.getElementById("sprava").textContent = "Nepodarilo sa načítať ceny. Skús to o chvíľu znova.";
     }
     nakresli();
+    skontrolujUpozornenia();
   }
 
-  // ---- Stav burzy podľa časov z Yahoo ----
+  // ---- Stav burzy ----
   function ukazStavTrhu() {
     const prvy = Object.values(udaje).find(u => !u.chyba);
     const trh = document.getElementById("trh");
@@ -282,8 +436,8 @@
     }
   }
 
-  // ---- Graf dňa ako SVG ----
-  function graf(u) {
+  // ---- Malý graf dňa na karte ----
+  function grafDna(u) {
     const body = u.graf;
     if (!body || body.length < 2) return "";
     const S = 300, V = 90, P = 4;
@@ -295,10 +449,8 @@
     const y = (c) => V - P - (c - min) / (max - min || 1) * (V - 2 * P);
 
     let svg = `<svg viewBox="0 0 ${S} ${V}" preserveAspectRatio="none" aria-hidden="true">`;
-    // podklad pre premarket a afterhours
     if (u.otvorenie > t0) svg += `<rect x="0" y="0" width="${x(u.otvorenie)}" height="${V}" fill="var(--jemne)"/>`;
     if (u.zatvorenie < t1) svg += `<rect x="${x(u.zatvorenie)}" y="0" width="${S - x(u.zatvorenie)}" height="${V}" fill="var(--jemne)"/>`;
-    // včerajšia záverečná cena – prerušovaná čiara
     svg += `<line x1="0" x2="${S}" y1="${y(u.vcera)}" y2="${y(u.vcera)}" stroke="var(--tlmene)" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/>`;
     const ciara = body.map(b => x(b[0]).toFixed(1) + "," + y(b[1]).toFixed(1)).join(" ");
     const posledna = body[body.length - 1][1];
@@ -307,67 +459,293 @@
       `<div class="os"><span>${cas(t0)}</span><span>otvorenie ${cas(u.otvorenie)}</span><span>${cas(t1)}</span></div>`;
   }
 
-  // ---- Kreslenie kariet ----
+  // ---- Karty ----
   function karta(skratka) {
     const u = udaje[skratka];
-    let obsah;
+    const s = bezpecne(skratka);
+    let obsah, trieda = "";
     if (!u) {
-      obsah = `<div class="hlavicka"><span class="symbol">${skratka}</span></div><div class="chyba" style="color:var(--tlmene)">Načítavam …</div>`;
+      obsah = `<div class="hlavicka"><span class="symbol">${s}</span></div><div class="chyba" style="color:var(--tlmene)">Načítavam …</div>`;
     } else if (u.chyba) {
-      obsah = `<div class="hlavicka"><span class="symbol">${skratka}</span></div><div class="chyba">Túto skratku Yahoo nepozná.</div>`;
+      obsah = `<div class="hlavicka"><span class="symbol">${s}</span></div><div class="chyba">Túto skratku Yahoo nepozná.</div>`;
     } else {
-      const mimo = u.mimo
-        ? `<span class="stitok">${u.mimo.typ === "premarket" ? "Premarket" : "Afterhours"}</span>
-           <span>${cislo(u.mimo.cena)}</span>
-           <span class="${smer(u.mimo.zmena)}">${percento(u.mimo.zmena)}</span>`
-        : "";
+      const hlavna = vMene(u.cena, u.mena);
+      const celkom = zmenaOdVcera(u);
+      const prah = Number(nastavenia.prah);
+      let odznak = "";
+      if (prah > 0 && Math.abs(celkom) >= prah) {
+        trieda = celkom >= 0 ? " pozor-hore" : " pozor-dole";
+        odznak = `<span class="odznak ${smer(celkom)}">${celkom >= 0 ? "▲" : "▼"} ${percento(celkom)}</span>`;
+      }
+      let mimo = "";
+      if (u.mimo) {
+        const m = vMene(u.mimo.cena, u.mena);
+        mimo = `<span class="stitok">${u.mimo.typ === "premarket" ? "Premarket" : "Afterhours"}</span>
+                <span>${cislo(m.cena)}</span>
+                <span class="${smer(u.mimo.zmena)}">${percento(u.mimo.zmena)}</span>`;
+      }
       obsah = `
-        <div class="hlavicka"><span class="symbol">${u.skratka}</span><span class="nazov">${u.nazov}</span></div>
-        <div class="cena"><b>${cislo(u.cena)}</b><span class="mena">${u.mena}</span>
-          <span class="${smer(u.zmena)}">${percento(u.zmena)}</span></div>
+        <div class="hlavicka"><span class="symbol">${bezpecne(u.skratka)}</span><span class="nazov">${bezpecne(u.nazov)}</span></div>
+        <div class="cena"><b>${cislo(hlavna.cena)}</b><span class="mena">${hlavna.mena}</span>
+          <span class="${smer(u.zmena)}">${percento(u.zmena)}</span>${odznak}</div>
         <div class="predlzene">${mimo}</div>
-        ${graf(u)}`;
+        ${grafDna(u)}`;
     }
-    return `<a class="karta" href="https://finance.yahoo.com/quote/${encodeURIComponent(skratka)}" target="_blank" rel="noopener">
+    return `<div class="karta${trieda}" role="button" tabindex="0" data-skratka="${s}" aria-label="${s} – otvoriť dlhší graf">
       ${obsah}
-      <button type="button" class="odober" data-skratka="${skratka}" title="Odobrať ${skratka}" aria-label="Odobrať ${skratka}">×</button>
-    </a>`;
+      <button type="button" class="odober" data-skratka="${s}" title="Odobrať ${s}" aria-label="Odobrať ${s}">×</button>
+    </div>`;
+  }
+
+  function zoradenyZoznam() {
+    const poradie = zoznam.slice();
+    const kluc = (s) => {
+      const u = udaje[s];
+      return u && !u.chyba ? zmenaOdVcera(u) : null;
+    };
+    const nakoniec = (a, b, f) => {   // akcie bez údajov dáme vždy na koniec
+      const ka = kluc(a), kb = kluc(b);
+      if (ka === null || kb === null) return (ka === null) - (kb === null);
+      return f(ka, kb);
+    };
+    switch (nastavenia.zoradenie) {
+      case "rast": return poradie.sort((a, b) => nakoniec(a, b, (x, y) => y - x));
+      case "pokles": return poradie.sort((a, b) => nakoniec(a, b, (x, y) => x - y));
+      case "pohyb": return poradie.sort((a, b) => nakoniec(a, b, (x, y) => Math.abs(y) - Math.abs(x)));
+      case "abeceda": return poradie.sort((a, b) => a.localeCompare(b));
+      default: return poradie;
+    }
   }
 
   function nakresli() {
     const mriezka = document.getElementById("mriezka");
     mriezka.innerHTML = zoznam.length
-      ? zoznam.map(karta).join("")
+      ? zoradenyZoznam().map(karta).join("")
       : '<p class="prazdne">Zatiaľ nesleduješ žiadnu akciu. Pridaj nejakú hore.</p>';
     ukazStavTrhu();
   }
 
-  // ---- Pridávanie a odoberanie ----
+  // ---- Upozornenia ----
+  // Na karte sa ukážu vždy. Oznámenie v mobile/počítači príde najviac raz za deň
+  // pre každú akciu a smer – a iba keď je stránka otvorená.
+  function skontrolujUpozornenia() {
+    const prah = Number(nastavenia.prah);
+    if (!prah || !("Notification" in window) || Notification.permission !== "granted") return;
+    const dnes = new Date().toISOString().slice(0, 10);
+    const oznamene = nacitaj("ticker-oznamene", {});
+    for (const s of zoznam) {
+      const u = udaje[s];
+      if (!u || u.chyba) continue;
+      const celkom = zmenaOdVcera(u);
+      if (Math.abs(celkom) < prah) continue;
+      const kluc = `${s}|${dnes}|${celkom >= 0 ? "hore" : "dole"}|${prah}`;
+      if (oznamene[kluc]) continue;
+      oznamene[kluc] = true;
+      const cena = vMene(u.mimo ? u.mimo.cena : u.cena, u.mena);
+      ukazOznamenie(`${s} ${celkom >= 0 ? "▲" : "▼"} ${percento(celkom)}`,
+                    `${u.nazov}: ${cislo(cena.cena)} ${cena.mena}`, s);
+    }
+    // staré záznamy (z iných dní) zahodíme
+    for (const k of Object.keys(oznamene)) if (!k.includes("|" + dnes + "|")) delete oznamene[k];
+    uloz("ticker-oznamene", oznamene);
+  }
+
+  async function ukazOznamenie(nadpis, text, tag) {
+    try {
+      const sw = await navigator.serviceWorker?.getRegistration();
+      if (sw) sw.showNotification(nadpis, { body: text, tag, icon: "ikona.svg" });
+      else new Notification(nadpis, { body: text, tag, icon: "ikona.svg" });
+    } catch (e) { /* oznámenie sa nepodarilo – karta je aj tak zvýraznená */ }
+    if (navigator.vibrate) navigator.vibrate(200);
+  }
+
+  function ukazTlacidloOznameni() {
+    const tlacidlo = document.getElementById("notifikacie");
+    tlacidlo.hidden = !("Notification" in window) || Notification.permission !== "default"
+                      || Number(nastavenia.prah) === 0;
+  }
+
+  document.getElementById("notifikacie").addEventListener("click", async () => {
+    try { await Notification.requestPermission(); } catch (e) {}
+    ukazTlacidloOznameni();
+    skontrolujUpozornenia();
+  });
+
+  // Service worker je potrebný, aby oznámenia fungovali aj v Androide
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+
+  // ---- Okno s dlhším grafom ----
+  let otvorena = null;   // skratka v okne
+
+  function otvorDetail(skratka) {
+    const u = udaje[skratka];
+    if (!u || u.chyba) return;
+    otvorena = skratka;
+    document.getElementById("okno-nadpis").textContent = u.skratka;
+    document.getElementById("okno-nazov").textContent = u.nazov + (u.burza ? " · " + u.burza : "");
+    const c = vMene(u.cena, u.mena);
+    document.getElementById("okno-cena").innerHTML =
+      `<b>${cislo(c.cena)}</b><span class="mena">${c.mena}</span><span class="${smer(u.zmena)}">${percento(u.zmena)}</span>`;
+    document.getElementById("okno-odkaz").href = "https://finance.yahoo.com/quote/" + encodeURIComponent(skratka);
+    document.getElementById("okno").showModal();
+    zobrazRozsah(nacitaj("ticker-rozsah", "1mo"));
+  }
+
+  async function zobrazRozsah(rozsah) {
+    uloz("ticker-rozsah", rozsah);
+    for (const b of document.querySelectorAll("#rozsahy button")) {
+      b.setAttribute("aria-pressed", b.dataset.r === rozsah);
+    }
+    const miesto = document.getElementById("velky-graf");
+    const suhrn = document.getElementById("suhrn");
+    const skratka = otvorena;
+    const u = udaje[skratka];
+
+    if (rozsah === "1d") {
+      nakresliVelkyGraf(u.graf, u.mena, "1d", u.vcera);
+      return;
+    }
+    miesto.innerHTML = '<div class="nacitavam">Načítavam graf …</div>';
+    suhrn.innerHTML = "";
+    try {
+      const g = await ziskaj("graf=" + encodeURIComponent(skratka) + "&r=" + rozsah);
+      if (otvorena !== skratka) return;   // medzitým otvoril inú akciu
+      if (g.chyba || !g.body || g.body.length < 2) throw new Error(g.chyba);
+      nakresliVelkyGraf(g.body, g.mena, rozsah, null);
+    } catch (e) {
+      miesto.innerHTML = '<div class="nacitavam">Graf sa nepodarilo načítať. Je Worker na Cloudflare aktualizovaný?</div>';
+    }
+  }
+
+  function nakresliVelkyGraf(body, mena, rozsah, vcera) {
+    const miesto = document.getElementById("velky-graf");
+    const suhrn = document.getElementById("suhrn");
+    if (!body || body.length < 2) {
+      miesto.innerHTML = '<div class="nacitavam">Na tento deň zatiaľ nie sú údaje.</div>';
+      suhrn.innerHTML = "";
+      return;
+    }
+    const prepocet = (c) => vMene(c, mena).cena;
+    const ceny = body.map(b => prepocet(b[1]));
+    const S = 700, V = 240, L = 8, R = 62, H = 12, D = 26;   // rozmery a okraje
+    const t0 = body[0][0], t1 = body[body.length - 1][0];
+    const min = Math.min(...ceny), max = Math.max(...ceny);
+    const x = (t) => L + (t - t0) / (t1 - t0 || 1) * (S - L - R);
+    const y = (c) => H + (max - c) / (max - min || 1) * (V - H - D);
+    const prva = ceny[0], posledna = ceny[ceny.length - 1];
+    const farba = posledna >= (vcera !== null ? prepocet(vcera) : prva) ? "rast" : "pokles";
+
+    let svg = `<svg viewBox="0 0 ${S} ${V}" preserveAspectRatio="none" role="img" aria-label="Graf ceny">`;
+    // vodorovné čiary mriežky s cenami
+    for (let i = 0; i <= 3; i++) {
+      const c = min + (max - min) * i / 3;
+      svg += `<line x1="${L}" x2="${S - R}" y1="${y(c)}" y2="${y(c)}" stroke="var(--okraj)" vector-effect="non-scaling-stroke"/>`;
+      svg += `<text x="${S - R + 6}" y="${y(c) + 4}">${cislo(c)}</text>`;
+    }
+    // plocha pod čiarou a samotná čiara
+    const body2 = body.map((b, i) => x(b[0]).toFixed(1) + "," + y(ceny[i]).toFixed(1));
+    svg += `<polygon points="${x(t0)},${V - D} ${body2.join(" ")} ${x(t1)},${V - D}" fill="var(--${farba})" opacity="0.10"/>`;
+    svg += `<polyline points="${body2.join(" ")}" fill="none" stroke="var(--${farba})" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>`;
+    svg += `<circle cx="${x(t1)}" cy="${y(posledna)}" r="3.5" fill="var(--${farba})"/>`;
+    // dátumy pod grafom
+    const popis = (t) => rozsah === "1d" ? cas(t) : rozsah === "5d" ? datum(t) + " " + cas(t)
+                       : datum(t, rozsah === "1y" || rozsah === "5y" || rozsah === "6mo");
+    svg += `<text x="${L}" y="${V - 6}">${popis(t0)}</text>`;
+    svg += `<text x="${S - R}" y="${V - 6}" text-anchor="end">${popis(t1)}</text>`;
+    miesto.innerHTML = svg + "</svg>";
+
+    const zaklad = vcera !== null ? prepocet(vcera) : prva;
+    const zmena = (posledna - zaklad) / zaklad * 100;
+    const m = vMene(1, mena).mena;
+    suhrn.innerHTML =
+      `<span>Zmena za obdobie: <b class="${smer(zmena)}">${percento(zmena)}</b></span>` +
+      `<span>Najnižšia: <b>${cislo(min)} ${m}</b></span>` +
+      `<span>Najvyššia: <b>${cislo(max)} ${m}</b></span>`;
+  }
+
+  document.getElementById("rozsahy").addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (b) zobrazRozsah(b.dataset.r);
+  });
+  document.getElementById("zavriet").addEventListener("click", () => document.getElementById("okno").close());
+  document.getElementById("okno").addEventListener("click", (e) => {
+    if (e.target.id === "okno") e.target.close();   // ťuknutie mimo okna ho zavrie
+  });
+  document.getElementById("okno").addEventListener("close", () => { otvorena = null; });
+
+  // ---- Pridávanie, odoberanie, otváranie kariet ----
   document.getElementById("formular").addEventListener("submit", (e) => {
     e.preventDefault();
     const pole = document.getElementById("skratka");
-    // „NYSE:KO“ z TradingView verzie → „KO“
-    const skratka = pole.value.trim().toUpperCase().split(":").pop();
+    const skratka = pole.value.trim().toUpperCase().split(":").pop();   // „NYSE:KO“ → „KO“
     pole.value = "";
     if (!skratka) return;
+    if (!/^[A-Z0-9.\-^=]{1,15}$/.test(skratka)) {
+      document.getElementById("sprava").textContent = "Skratka môže obsahovať iba písmená, číslice, bodku a pomlčku.";
+      return;
+    }
     if (zoznam.includes(skratka)) {
       document.getElementById("sprava").textContent = skratka + " už sleduješ.";
       return;
     }
     zoznam.push(skratka);
-    uloz();
+    uloz("ticker-yahoo-zoznam", zoznam);
     nakresli();
     obnov();
   });
 
-  document.getElementById("mriezka").addEventListener("click", (e) => {
-    const tlacidlo = e.target.closest(".odober");
-    if (!tlacidlo) return;
-    e.preventDefault();     // nech sa neotvorí odkaz na Yahoo
-    zoznam = zoznam.filter(s => s !== tlacidlo.dataset.skratka);
-    delete udaje[tlacidlo.dataset.skratka];
-    uloz();
+  const mriezka = document.getElementById("mriezka");
+  mriezka.addEventListener("click", (e) => {
+    const odober = e.target.closest(".odober");
+    if (odober) {
+      zoznam = zoznam.filter(s => s !== odober.dataset.skratka);
+      delete udaje[odober.dataset.skratka];
+      uloz("ticker-yahoo-zoznam", zoznam);
+      nakresli();
+      return;
+    }
+    const k = e.target.closest(".karta");
+    if (k) otvorDetail(k.dataset.skratka);
+  });
+  mriezka.addEventListener("keydown", (e) => {
+    const k = e.target.closest(".karta");
+    if (k && e.target === k && (e.key === "Enter" || e.key === " ")) {
+      e.preventDefault();
+      otvorDetail(k.dataset.skratka);
+    }
+  });
+
+  // ---- Nastavenia: zoradenie, mena, prah upozornenia ----
+  function ulozNastavenia() {
+    uloz("ticker-nastavenia", nastavenia);
     nakresli();
+    if (otvorena) otvorDetail(otvorena);   // prekreslí aj otvorené okno v novej mene
+  }
+
+  const zoradenie = document.getElementById("zoradenie");
+  zoradenie.value = nastavenia.zoradenie;
+  zoradenie.addEventListener("change", () => { nastavenia.zoradenie = zoradenie.value; ulozNastavenia(); });
+
+  const prah = document.getElementById("prah");
+  prah.value = String(nastavenia.prah);
+  prah.addEventListener("change", () => {
+    nastavenia.prah = Number(prah.value);
+    ulozNastavenia();
+    ukazTlacidloOznameni();
+    skontrolujUpozornenia();
+  });
+
+  function ukazMenu() {
+    for (const b of document.querySelectorAll(".prepinac button")) {
+      b.setAttribute("aria-pressed", b.dataset.mena === nastavenia.mena);
+    }
+  }
+  document.querySelector(".prepinac").addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    nastavenia.mena = b.dataset.mena;
+    ukazMenu();
+    ulozNastavenia();
   });
 
   // ---- Svetlý / tmavý režim ----
@@ -388,7 +766,10 @@
     if (!ulozena) nastavTemu(e.matches ? "tmavy" : "svetly");
   });
 
+  // ---- Štart ----
   nastavTemu(document.documentElement.dataset.tema);
+  ukazMenu();
+  ukazTlacidloOznameni();
   nakresli();
   obnov();
   setInterval(obnov, OBNOVIT_KAZDYCH_MS);

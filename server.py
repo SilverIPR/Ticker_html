@@ -1,10 +1,10 @@
-"""Skúšobný server pre yahoo.html – iba na tvojom počítači.
+"""Skúšobný server pre Ticker – iba na tvojom počítači.
 
-Prehliadač nesmie zo stránky čítať Yahoo priamo, preto tento server robí
-prostredníka: stránka sa spýta na  yahoo.php?s=KO,MCD  a server odpovie
-údajmi z Yahoo. Neskôr ho nahradí rovnako pomenovaný PHP skript na hostingu.
+Robí to isté ako Cloudflare Worker (hosting/cloudflare-worker.js):
+    yahoo.php?s=KO,MCD        ceny dnes vrátane premarketu a afterhours
+    yahoo.php?graf=KO&r=1mo   dlhší graf (r = 5d, 1mo, 6mo, 1y, 5y)
 
-Spustenie:  python server.py   potom otvor  http://localhost:8000/yahoo.html
+Spustenie:  python server.py   potom otvor  http://localhost:8000/
 Ukončenie:  Ctrl+C v termináli
 """
 
@@ -17,26 +17,31 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 PORT = 8000
-PAMAT_SEKUND = 60          # tú istú akciu sa Yahoo pýtame najviac raz za minútu
-pamat = {}                 # skratka -> (čas, údaje)
+MAX_SKRATIEK = 30
+SKRATKA = re.compile(r"[A-Z0-9.\-^=]{1,15}")
+# rozsah grafu -> (interval, koľko sekúnd si odpoveď pamätať)
+ROZSAHY = {"5d": ("15m", 300), "1mo": ("1d", 1800), "6mo": ("1d", 3600),
+           "1y": ("1d", 3600), "5y": ("1wk", 3600)}
+pamat = {}  # kľúč -> (čas, údaje)
 
 
-def stiahni_z_yahoo(skratka):
+def yahoo(skratka, rozsah, interval, pre_post):
     adresa = ("https://query1.finance.yahoo.com/v8/finance/chart/"
-              f"{skratka}?range=1d&interval=5m&includePrePost=true")
+              f"{skratka}?range={rozsah}&interval={interval}"
+              f"&includePrePost={'true' if pre_post else 'false'}")
     poziadavka = urllib.request.Request(adresa, headers={"User-Agent": "Mozilla/5.0"})
     with urllib.request.urlopen(poziadavka, timeout=10) as odpoved:
         vysledok = json.load(odpoved)["chart"]["result"][0]
-
-    meta = vysledok["meta"]
-    obdobia = meta["currentTradingPeriod"]
-    zaciatok = obdobia["regular"]["start"]
-    koniec = obdobia["regular"]["end"]
-
     casy = vysledok.get("timestamp") or []
-    ceny = vysledok["indicators"]["quote"][0]["close"] if casy else []
-    body = [(t, c) for t, c in zip(casy, ceny) if c is not None]
+    ceny = vysledok["indicators"]["quote"][0].get("close") or [] if casy else []
+    body = [[t, round(c, 4)] for t, c in zip(casy, ceny) if c is not None]
+    return vysledok["meta"], body
 
+
+def dnes(skratka):
+    meta, body = yahoo(skratka, "1d", "5m", True)
+    zaciatok = meta["currentTradingPeriod"]["regular"]["start"]
+    koniec = meta["currentTradingPeriod"]["regular"]["end"]
     cena = meta["regularMarketPrice"]
     vcera = meta.get("chartPreviousClose") or meta.get("previousClose") or cena
 
@@ -62,30 +67,50 @@ def stiahni_z_yahoo(skratka):
         "mimo": mimo,
         "otvorenie": zaciatok,
         "zatvorenie": koniec,
-        "graf": [[t, round(c, 4)] for t, c in body],
+        "graf": body,
         "cas": int(time.time()),
     }
 
 
-def udaje(skratka):
+def dlhy_graf(skratka, rozsah):
+    interval, _ = ROZSAHY[rozsah]
+    meta, body = yahoo(skratka, rozsah, interval, False)
+    return {"skratka": meta["symbol"], "mena": meta.get("currency", ""),
+            "rozsah": rozsah, "body": body}
+
+
+def s_pamatou(kluc, sekund, funkcia, skratka):
     teraz = time.time()
-    if skratka in pamat and teraz - pamat[skratka][0] < PAMAT_SEKUND:
-        return pamat[skratka][1]
+    if kluc in pamat and teraz - pamat[kluc][0] < sekund:
+        return pamat[kluc][1]
     try:
-        hodnota = stiahni_z_yahoo(skratka)
+        hodnota = funkcia()
     except Exception as chyba:
-        hodnota = {"skratka": skratka, "chyba": str(chyba)}
-    pamat[skratka] = (teraz, hodnota)
+        return {"skratka": skratka, "chyba": str(chyba)}   # chyby si nepamätáme
+    pamat[kluc] = (teraz, hodnota)
     return hodnota
+
+
+def odpovedz(parametre):
+    graf = parametre.get("graf", [""])[0].upper()
+    if graf:
+        rozsah = parametre.get("r", ["1mo"])[0]
+        if not SKRATKA.fullmatch(graf) or rozsah not in ROZSAHY:
+            return {"chyba": "zlá požiadavka"}
+        return s_pamatou(f"{graf}|{rozsah}", ROZSAHY[rozsah][1],
+                         lambda: dlhy_graf(graf, rozsah), graf)
+    skratky = []
+    for s in parametre.get("s", [""])[0].upper().split(","):
+        if SKRATKA.fullmatch(s) and s not in skratky:
+            skratky.append(s)
+    return [s_pamatou(s, 60, lambda s=s: dnes(s), s) for s in skratky[:MAX_SKRATIEK]]
 
 
 class Obsluha(SimpleHTTPRequestHandler):
     def do_GET(self):
         adresa = urlparse(self.path)
         if adresa.path.endswith("/yahoo.php"):
-            text = parse_qs(adresa.query).get("s", [""])[0].upper()
-            skratky = [s for s in text.split(",") if re.fullmatch(r"[A-Z0-9.\-^=]{1,15}", s)][:30]
-            telo = json.dumps([udaje(s) for s in skratky]).encode("utf-8")
+            telo = json.dumps(odpovedz(parse_qs(adresa.query))).encode("utf-8")
             self.send_response(200)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(telo)))
@@ -102,5 +127,5 @@ if __name__ == "__main__":
     priecinok = Path(__file__).parent
     server = ThreadingHTTPServer(("127.0.0.1", PORT),
                                  lambda *a, **k: Obsluha(*a, directory=str(priecinok), **k))
-    print(f"Server beží: http://localhost:{PORT}/yahoo.html   (ukončíš Ctrl+C)")
+    print(f"Server beží: http://localhost:{PORT}/   (ukončíš Ctrl+C)")
     server.serve_forever()
