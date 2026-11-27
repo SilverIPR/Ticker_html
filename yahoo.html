@@ -220,9 +220,9 @@
   const KLUC = "ticker-yahoo-zoznam";
   const ZACIATOCNY_ZOZNAM = ["KO", "MCD", "JPM", "DIS", "NKE", "IBM"];
   const OBNOVIT_KAZDYCH_MS = 60 * 1000;
-  // Odkiaľ brať ceny: na GitHub Pages z hostingu, na počítači zo server.py
+  // Odkiaľ brať ceny: na GitHub Pages z Cloudflare Workera, na počítači zo server.py
   const ADRESA_DAT = location.hostname.endsWith("github.io")
-    ? "https://racianska.vietnamway.sk/ticker/yahoo.php"
+    ? "https://ticker.krasnan-ipr.workers.dev/"
     : "yahoo.php";
 
   let zoznam = ZACIATOCNY_ZOZNAM.slice();
