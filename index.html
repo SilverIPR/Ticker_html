@@ -190,7 +190,21 @@
   }
   .odznak.hore { background: var(--rast); color: var(--karta); }
   .odznak.dole { background: var(--pokles); color: var(--karta); }
+  .minigraf { position: relative; padding-top: 14px; }   /* riadok na nápisy nad grafom */
   .karta svg { width: 100%; height: 90px; display: block; }
+  .pasmo-napis {
+    position: absolute;
+    top: 0;
+    line-height: 14px;
+    text-align: center;
+    font-size: 0.62rem;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    color: var(--mimo);
+    pointer-events: none;
+    white-space: nowrap;
+    overflow: hidden;
+  }
   .os { display: flex; justify-content: space-between; color: var(--tlmene); font-size: 0.72rem; }
   .chyba { color: var(--pokles); font-size: 0.9rem; padding: 20px 0; }
   .odober {
@@ -456,7 +470,16 @@
     const ciara = body.map(b => x(b[0]).toFixed(1) + "," + y(b[1]).toFixed(1)).join(" ");
     const posledna = body[body.length - 1][1];
     svg += `<polyline points="${ciara}" fill="none" stroke="var(--${posledna >= u.vcera ? "rast" : "pokles"})" stroke-width="1.8" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>`;
-    return svg + "</svg>" +
+    // Nápisy PREMARKET / AFTERHOURS ako text nad grafom (v SVG by sa písmo roztiahlo)
+    const napis = (od, po, text, skratka) => {
+      const z = Math.max(x(od), 0) / S * 100, k = Math.min(x(po), S) / S * 100;
+      if (k - z < 4) return "";
+      return `<span class="pasmo-napis" style="left:${z}%;width:${k - z}%">${k - z > 23 ? text : skratka}</span>`;
+    };
+    let napisy = "";
+    if (u.otvorenie > t0) napisy += napis(t0, u.otvorenie, "PREMARKET", "PRE");
+    if (u.zatvorenie < t1) napisy += napis(u.zatvorenie, t1, "AFTERHOURS", "AH");
+    return `<div class="minigraf">${svg}</svg>${napisy}</div>` +
       `<div class="os"><span>${cas(t0)}</span><span>otvorenie ${cas(u.otvorenie)}</span><span>${cas(t1)}</span></div>`;
   }
 
