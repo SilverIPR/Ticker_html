@@ -93,7 +93,13 @@
     color: white;
     cursor: pointer;
   }
-  button:hover { filter: brightness(1.1); }
+  /* Efekty pri prejdení myšou iba na počítači – na dotykovom displeji
+     by iPhone pri prvom ťuknutí ukázal len efekt a klik by čakal na druhé ťuknutie */
+  @media (hover: hover) {
+    button:hover { filter: brightness(1.1); }
+    .karta:hover { border-color: var(--akcent); }
+    .odober:hover { background: var(--pokles); color: white; }
+  }
   button:focus-visible, select:focus-visible, input:focus-visible, .karta:focus-visible {
     outline: 2px solid var(--akcent);
     outline-offset: 2px;
@@ -155,7 +161,6 @@
     border-radius: 12px;
     cursor: pointer;
   }
-  .karta:hover { border-color: var(--akcent); }
   .karta.pozor-hore { border-color: var(--rast); box-shadow: inset 0 0 0 1px var(--rast); }
   .karta.pozor-dole { border-color: var(--pokles); box-shadow: inset 0 0 0 1px var(--pokles); }
   .hlavicka { display: flex; align-items: baseline; gap: 8px; padding-right: 36px; min-width: 0; }
@@ -225,7 +230,6 @@
     font-size: 1.3rem;
     line-height: 36px;
   }
-  .odober:hover { background: var(--pokles); color: white; }
   .prazdne { color: var(--tlmene); text-align: center; padding: 48px 0; }
   footer { color: var(--tlmene); font-size: 0.8rem; text-align: center; padding: 8px 24px 24px; }
   footer a { color: inherit; }
@@ -748,6 +752,11 @@
   document.getElementById("rozsahy").addEventListener("click", (e) => {
     const b = e.target.closest("button");
     if (b) zobrazRozsah(b.dataset.r);
+  });
+  // Zatvorenie jedným ťuknutím – reagujeme hneď na dotyk, nečakáme na „click“
+  document.getElementById("zavriet").addEventListener("pointerup", (e) => {
+    e.preventDefault();
+    document.getElementById("okno").close();
   });
   document.getElementById("zavriet").addEventListener("click", () => document.getElementById("okno").close());
   document.getElementById("okno").addEventListener("click", (e) => {
