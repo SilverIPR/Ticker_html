@@ -234,7 +234,8 @@
   }
   .rozsahy button[aria-pressed="true"] { background: var(--akcent); color: white; }
   .velky-graf { position: relative; min-height: 240px; }
-  .velky-graf svg { width: 100%; height: 240px; display: block; overflow: visible; }
+  .velky-graf svg { width: 100%; display: block; overflow: visible; }
+  .velky-graf text.pasmo { fill: var(--mimo); font-size: 10px; font-weight: 600; letter-spacing: 0.05em; }
   .velky-graf text { fill: var(--tlmene); font-size: 11px; font-family: inherit; }
   .velky-graf .nacitavam { color: var(--tlmene); padding: 100px 0; text-align: center; }
   .suhrn { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 0.9rem; color: var(--tlmene); font-variant-numeric: tabular-nums; }
@@ -253,7 +254,7 @@
     main { padding: 16px 12px; }
     .mriezka { gap: 12px; }
     .detail { padding: 16px 14px; }
-    .velky-graf svg { height: 200px; }
+    .velky-graf { min-height: 200px; }
     footer { padding-bottom: max(24px, env(safe-area-inset-bottom)); }
   }
 </style>
@@ -584,8 +585,15 @@
     document.getElementById("okno-nadpis").textContent = u.skratka;
     document.getElementById("okno-nazov").textContent = u.nazov + (u.burza ? " · " + u.burza : "");
     const c = vMene(u.cena, u.mena);
+    let mimo = "";
+    if (u.mimo) {
+      const m = vMene(u.mimo.cena, u.mena);
+      mimo = `<span class="stitok">${u.mimo.typ === "premarket" ? "Premarket" : "Afterhours"}</span>
+              <span>${cislo(m.cena)}</span><span class="${smer(u.mimo.zmena)}">${percento(u.mimo.zmena)}</span>`;
+    }
     document.getElementById("okno-cena").innerHTML =
-      `<b>${cislo(c.cena)}</b><span class="mena">${c.mena}</span><span class="${smer(u.zmena)}">${percento(u.zmena)}</span>`;
+      `<b>${cislo(c.cena)}</b><span class="mena">${c.mena}</span><span class="${smer(u.zmena)}">${percento(u.zmena)}</span>` +
+      (mimo ? `<span class="predlzene">${mimo}</span>` : "");
     document.getElementById("okno-odkaz").href = "https://finance.yahoo.com/quote/" + encodeURIComponent(skratka);
     document.getElementById("okno").showModal();
     zobrazRozsah(nacitaj("ticker-rozsah", "1mo"));
@@ -602,7 +610,7 @@
     const u = udaje[skratka];
 
     if (rozsah === "1d") {
-      nakresliVelkyGraf(u.graf, u.mena, "1d", u.vcera);
+      nakresliVelkyGraf(u.graf, u.mena, "1d", u.vcera, u);
       return;
     }
     miesto.innerHTML = '<div class="nacitavam">Načítavam graf …</div>';
@@ -617,7 +625,8 @@
     }
   }
 
-  function nakresliVelkyGraf(body, mena, rozsah, vcera) {
+  // den = údaje dnešného dňa (otvorenie/zatvorenie) – iba pri zobrazení „Deň“
+  function nakresliVelkyGraf(body, mena, rozsah, vcera, den) {
     const miesto = document.getElementById("velky-graf");
     const suhrn = document.getElementById("suhrn");
     if (!body || body.length < 2) {
@@ -627,15 +636,32 @@
     }
     const prepocet = (c) => vMene(c, mena).cena;
     const ceny = body.map(b => prepocet(b[1]));
-    const S = 700, V = 240, L = 8, R = 62, H = 12, D = 26;   // rozmery a okraje
-    const t0 = body[0][0], t1 = body[body.length - 1][0];
-    const min = Math.min(...ceny), max = Math.max(...ceny);
+    // Graf kreslíme presne na šírku okna, aby sa písmo neroztiahlo
+    const S = Math.max(280, Math.round(miesto.clientWidth || 700));
+    const V = window.innerWidth <= 600 ? 200 : 240;
+    const L = 8, R = 62, H = 20, D = 26;   // okraje
+    const t0 = body[0][0];
+    const t1 = den ? Math.max(body[body.length - 1][0], den.zatvorenie) : body[body.length - 1][0];
+    const zVcera = vcera !== null ? [prepocet(vcera)] : [];
+    const min = Math.min(...ceny, ...zVcera), max = Math.max(...ceny, ...zVcera);
     const x = (t) => L + (t - t0) / (t1 - t0 || 1) * (S - L - R);
     const y = (c) => H + (max - c) / (max - min || 1) * (V - H - D);
     const prva = ceny[0], posledna = ceny[ceny.length - 1];
     const farba = posledna >= (vcera !== null ? prepocet(vcera) : prva) ? "rast" : "pokles";
 
-    let svg = `<svg viewBox="0 0 ${S} ${V}" preserveAspectRatio="none" role="img" aria-label="Graf ceny">`;
+    let svg = `<svg viewBox="0 0 ${S} ${V}" style="height:${V}px" role="img" aria-label="Graf ceny">`;
+    // premarket a afterhours: tmavší podklad s popisom (iba pri zobrazení „Deň“)
+    if (den) {
+      const pasmo = (od, po, text) => {
+        const x1 = Math.max(x(od), L), x2 = Math.min(x(po), S - R);
+        if (x2 - x1 < 2) return "";
+        return `<rect x="${x1}" y="0" width="${x2 - x1}" height="${V - D}" fill="var(--jemne)"/>` +
+          (x2 - x1 > 70 ? `<text x="${(x1 + x2) / 2}" y="13" text-anchor="middle" class="pasmo">${text}</text>` : "");
+      };
+      svg += pasmo(t0, den.otvorenie, "PREMARKET");
+      svg += pasmo(den.zatvorenie, t1, "AFTERHOURS");
+      svg += `<line x1="${L}" x2="${S - R}" y1="${y(prepocet(vcera))}" y2="${y(prepocet(vcera))}" stroke="var(--tlmene)" stroke-dasharray="4 4"/>`;
+    }
     // vodorovné čiary mriežky s cenami
     for (let i = 0; i <= 3; i++) {
       const c = min + (max - min) * i / 3;
@@ -644,13 +670,15 @@
     }
     // plocha pod čiarou a samotná čiara
     const body2 = body.map((b, i) => x(b[0]).toFixed(1) + "," + y(ceny[i]).toFixed(1));
-    svg += `<polygon points="${x(t0)},${V - D} ${body2.join(" ")} ${x(t1)},${V - D}" fill="var(--${farba})" opacity="0.10"/>`;
+    const tPosledny = body[body.length - 1][0];
+    svg += `<polygon points="${x(t0)},${V - D} ${body2.join(" ")} ${x(tPosledny)},${V - D}" fill="var(--${farba})" opacity="0.10"/>`;
     svg += `<polyline points="${body2.join(" ")}" fill="none" stroke="var(--${farba})" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>`;
-    svg += `<circle cx="${x(t1)}" cy="${y(posledna)}" r="3.5" fill="var(--${farba})"/>`;
+    svg += `<circle cx="${x(tPosledny)}" cy="${y(posledna)}" r="3.5" fill="var(--${farba})"/>`;
     // dátumy pod grafom
     const popis = (t) => rozsah === "1d" ? cas(t) : rozsah === "5d" ? datum(t) + " " + cas(t)
                        : datum(t, rozsah === "1y" || rozsah === "5y" || rozsah === "6mo");
     svg += `<text x="${L}" y="${V - 6}">${popis(t0)}</text>`;
+    if (den) svg += `<text x="${x(den.otvorenie)}" y="${V - 6}" text-anchor="middle">${cas(den.otvorenie)}</text>`;
     svg += `<text x="${S - R}" y="${V - 6}" text-anchor="end">${popis(t1)}</text>`;
     miesto.innerHTML = svg + "</svg>";
 
