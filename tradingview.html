@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="sk">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<title>Ticker – moje akcie NYSE</title>
+<script>
+  // Tému nastavíme hneď, aby stránka pri načítaní nezablikala na bielo.
+  (function () {
+    let tema = null;
+    try { tema = localStorage.getItem("ticker-tema"); } catch (e) {}
+    if (!tema) tema = matchMedia("(prefers-color-scheme: dark)").matches ? "tmavy" : "svetly";
+    document.documentElement.dataset.tema = tema;
+  })();
+</script>
+<style>
+  :root {
+    --pozadie: #f4f6f9;
+    --karta: #ffffff;
+    --text: #1c2430;
+    --tlmene: #6b7685;
+    --akcent: #2962ff;
+    --okraj: #dde3ea;
+    --jemne: rgba(0, 0, 0, 0.06);
+    color-scheme: light;
+  }
+  /* Tmavý režim – mení sa iba hodnota farieb, zvyšok štýlov ostáva rovnaký */
+  :root[data-tema="tmavy"] {
+    --pozadie: #0f141b;
+    --karta: #171d26;
+    --text: #e3e8ef;
+    --tlmene: #8b96a5;
+    --akcent: #5b8cff;
+    --okraj: #29313d;
+    --jemne: rgba(255, 255, 255, 0.08);
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    font-family: "Segoe UI", system-ui, sans-serif;
+    background: var(--pozadie);
+    color: var(--text);
+  }
+  header {
+    background: var(--karta);
+    border-bottom: 1px solid var(--okraj);
+    padding: 16px 24px;
+    padding-top: max(16px, env(safe-area-inset-top));
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px 24px;
+  }
+  h1 { margin: 0; font-size: 1.4rem; }
+  h1 span { color: var(--akcent); }
+  .tema {
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border: 1px solid var(--okraj);
+    background: var(--jemne);
+    font-size: 1.2rem;
+  }
+  form { display: flex; gap: 8px; margin-left: auto; }
+  input {
+    background: var(--pozadie);
+    color: var(--text);
+    font: inherit;
+    padding: 8px 12px;
+    border: 1px solid var(--okraj);
+    border-radius: 8px;
+    width: 200px;
+    font-size: 16px;            /* menej ako 16px = iPhone pri písaní priblíži stránku */
+    text-transform: uppercase;
+  }
+  button {
+    font: inherit;
+    padding: 8px 16px;
+    border: none;
+    border-radius: 8px;
+    background: var(--akcent);
+    color: white;
+    cursor: pointer;
+  }
+  button:hover { filter: brightness(1.1); }
+  .pas { min-height: 46px; background: var(--karta); border-bottom: 1px solid var(--okraj); }
+  main { padding: 24px; }
+  .napoveda { color: var(--tlmene); margin: 0 0 16px; font-size: 0.9rem; }
+  .mriezka {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr));
+    gap: 16px;
+  }
+  .karta {
+    position: relative;
+    background: var(--karta);
+    border: 1px solid var(--okraj);
+    border-radius: 12px;
+    overflow: hidden;
+    height: 230px;
+  }
+  .karta .widget { height: 100%; }
+  /* Bez tohto by prehliadač v tmavom režime podložil widgety bielou farbou */
+  .tradingview-widget-container iframe { color-scheme: normal; }
+  .odober {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    z-index: 2;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border-radius: 50%;
+    background: var(--jemne);
+    color: var(--tlmene);
+    font-size: 1.3rem;
+    line-height: 36px;
+  }
+  .odober:hover { background: #cf222e; color: white; }
+  .prazdne { color: var(--tlmene); text-align: center; padding: 48px 0; }
+  footer { color: var(--tlmene); font-size: 0.8rem; text-align: center; padding: 8px 24px 24px; }
+  footer a { color: inherit; }
+
+  /* ---- Mobil (úzka obrazovka) ---- */
+  @media (max-width: 600px) {
+    header { padding: 12px 16px; gap: 10px; }
+    h1 { font-size: 1.2rem; }
+    form { margin-left: 0; width: 100%; }
+    input { flex: 1; width: auto; min-width: 0; padding: 12px; }
+    button { padding: 12px 18px; }
+    .tema { margin-left: auto; }
+    main { padding: 16px 12px; }
+    .napoveda { font-size: 0.85rem; }
+    .mriezka { gap: 12px; }
+    .karta { height: 200px; }
+    footer { padding-bottom: max(24px, env(safe-area-inset-bottom)); }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>📈 <span>Ticker</span> – moje akcie</h1>
+  <button type="button" class="tema" id="tema" title="Prepnúť svetlý / tmavý režim" aria-label="Prepnúť svetlý / tmavý režim"></button>
+  <form id="formular">
+    <input id="skratka" placeholder="napr. KO alebo NYSE:KO" autocomplete="off" aria-label="Skratka akcie">
+    <button type="submit">Pridaj</button>
+  </form>
+</header>
+
+<!-- Bežiaci pás s cenami všetkých vybraných akcií -->
+<div class="pas" id="pas"></div>
+
+<main>
+  <p class="napoveda">
+    Napíš skratku firmy z burzy NYSE (napr. <b>KO</b> = Coca-Cola) a stlač Pridaj.
+    Firmy z inej burzy zadaj aj s burzou, napr. <b>NASDAQ:AAPL</b>.
+    Kliknutím (na mobile ťuknutím) na kartu otvoríš detail na TradingView.
+  </p>
+  <div class="mriezka" id="mriezka"></div>
+</main>
+
+<footer>
+  Grafy a ceny poskytuje <a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView</a>.
+  Ceny môžu byť oneskorené.
+</footer>
+
+<script>
+  // Zoznam sledovaných akcií sa ukladá v prehliadači (localStorage).
+  const KLUC = "ticker-zoznam";
+  const ZACIATOCNY_ZOZNAM = ["NYSE:KO", "NYSE:MCD", "NYSE:JPM", "NYSE:DIS", "NYSE:NKE", "NYSE:IBM"];
+
+  let zoznam = JSON.parse(localStorage.getItem(KLUC) || "null") || ZACIATOCNY_ZOZNAM;
+
+  function uloz() {
+    localStorage.setItem(KLUC, JSON.stringify(zoznam));
+  }
+
+  // Vloží TradingView widget do zadaného prvku.
+  // Widget sa nastavuje cez JSON vložený priamo do značky <script>.
+  function vlozWidget(prvok, nazovSkriptu, nastavenia) {
+    prvok.innerHTML = '<div class="tradingview-widget-container__widget"></div>';
+    prvok.classList.add("tradingview-widget-container");
+    const skript = document.createElement("script");
+    skript.src = "https://s3.tradingview.com/external-embedding/" + nazovSkriptu;
+    skript.async = true;
+    skript.textContent = JSON.stringify(nastavenia);
+    prvok.appendChild(skript);
+  }
+
+  function nakresliPas() {
+    vlozWidget(document.getElementById("pas"), "embed-widget-ticker-tape.js", {
+      symbols: zoznam.map(s => ({ proName: s, title: s.split(":")[1] })),
+      showSymbolLogo: true,
+      isTransparent: true,
+      displayMode: "adaptive",
+      colorTheme: farbaWidgetu(),
+      locale: "en"
+    });
+  }
+
+  function nakresliKarty() {
+    const mriezka = document.getElementById("mriezka");
+    mriezka.innerHTML = "";
+    if (zoznam.length === 0) {
+      mriezka.innerHTML = '<p class="prazdne">Zatiaľ nesleduješ žiadnu akciu. Pridaj nejakú hore.</p>';
+      return;
+    }
+    for (const symbol of zoznam) {
+      const karta = document.createElement("div");
+      karta.className = "karta";
+
+      const odober = document.createElement("button");
+      odober.className = "odober";
+      odober.textContent = "×";
+      odober.title = "Odobrať " + symbol;
+      odober.onclick = () => odstran(symbol);
+
+      const widget = document.createElement("div");
+      widget.className = "widget";
+
+      karta.append(odober, widget);
+      mriezka.appendChild(karta);
+
+      vlozWidget(widget, "embed-widget-mini-symbol-overview.js", {
+        symbol: symbol,
+        width: "100%",
+        height: "100%",
+        dateRange: "12M",
+        colorTheme: farbaWidgetu(),
+        isTransparent: true,
+        autosize: true,
+        locale: "en"
+      });
+    }
+  }
+
+  // ---- Svetlý / tmavý režim ----
+  function jeTmavy() {
+    return document.documentElement.dataset.tema === "tmavy";
+  }
+
+  function farbaWidgetu() {
+    return jeTmavy() ? "dark" : "light";
+  }
+
+  function nastavTemu(tema) {
+    document.documentElement.dataset.tema = tema;
+    document.getElementById("tema").textContent = tema === "tmavy" ? "☀️" : "🌙";
+    document.querySelector('meta[name="theme-color"]')
+      .setAttribute("content", tema === "tmavy" ? "#171d26" : "#ffffff");
+    nakresliVsetko();   // widgety TradingView treba vytvoriť znova v novej farbe
+  }
+
+  document.getElementById("tema").addEventListener("click", () => {
+    const nova = jeTmavy() ? "svetly" : "tmavy";
+    try { localStorage.setItem("ticker-tema", nova); } catch (e) {}
+    nastavTemu(nova);
+  });
+
+  // Ak si nič nevybral, stránka sa riadi nastavením mobilu/počítača.
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", e => {
+    let ulozena = null;
+    try { ulozena = localStorage.getItem("ticker-tema"); } catch (err) {}
+    if (!ulozena) nastavTemu(e.matches ? "tmavy" : "svetly");
+  });
+
+  function nakresliVsetko() {
+    nakresliPas();
+    nakresliKarty();
+  }
+
+  function pridaj(text) {
+    let symbol = text.trim().toUpperCase();
+    if (!symbol) return;
+    if (!symbol.includes(":")) symbol = "NYSE:" + symbol;   // bez burzy = NYSE
+    if (zoznam.includes(symbol)) {
+      alert(symbol + " už sleduješ.");
+      return;
+    }
+    zoznam.push(symbol);
+    uloz();
+    nakresliVsetko();
+  }
+
+  function odstran(symbol) {
+    zoznam = zoznam.filter(s => s !== symbol);
+    uloz();
+    nakresliVsetko();
+  }
+
+  document.getElementById("formular").addEventListener("submit", e => {
+    e.preventDefault();
+    const pole = document.getElementById("skratka");
+    pridaj(pole.value);
+    pole.value = "";
+  });
+
+  nastavTemu(document.documentElement.dataset.tema);
+</script>
+</body>
+</html>
