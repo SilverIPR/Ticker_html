@@ -331,7 +331,7 @@
 
 <footer>
   Ceny: Yahoo Finance. Graf na karte ukazuje dnešný deň po 5 minútach, tmavší podklad = premarket a afterhours.
-  Ťuknutím na kartu otvoríš dlhší graf.
+  Ťuknutím na kartu otvoríš dlhší graf, ďalším ťuknutím ho zavrieš.
 </footer>
 
 <dialog id="okno" aria-labelledby="okno-nadpis">
@@ -759,8 +759,11 @@
     document.getElementById("okno").close();
   });
   document.getElementById("zavriet").addEventListener("click", () => document.getElementById("okno").close());
+  // Ťuknutie kamkoľvek (do okna aj mimo neho) okno zavrie –
+  // okrem tlačidiel obdobia a odkazu na Yahoo
   document.getElementById("okno").addEventListener("click", (e) => {
-    if (e.target.id === "okno") e.target.close();   // ťuknutie mimo okna ho zavrie
+    if (e.target.closest("#rozsahy button, a")) return;
+    document.getElementById("okno").close();
   });
   // Po zavretí okna chvíľu ignorujeme ťuknutie na kartu – Chrome v mobile by inak
   // ten istý dotyk poslal aj karte pod oknom a detail by sa hneď znova otvoril.
