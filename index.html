@@ -299,10 +299,10 @@
     .dlhe { display: none; }
     .kratke { display: inline; }
     .karta .predlzene { font-size: 0.85rem; gap: 6px; }
-    /* graf na karte podľa výšky displeja – na obrazovku sa zmestia asi 2 karty */
-    .karta svg { height: clamp(130px, calc((100vh - 120px) / 2 - 135px), 300px); }
+    /* graf na karte podľa výšky displeja – na obrazovku sa zmestí asi 1,5 karty */
+    .karta svg { height: clamp(130px, calc((100vh - 120px) / 1.5 - 135px), 420px); }
     @supports (height: 100svh) {
-      .karta svg { height: clamp(130px, calc((100svh - 120px) / 2 - 135px), 300px); }
+      .karta svg { height: clamp(130px, calc((100svh - 120px) / 1.5 - 135px), 420px); }
     }
     .detail { padding: 12px 12px 14px; }
     dialog { width: calc(100% - 16px); max-height: calc(100% - 16px); }
