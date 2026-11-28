@@ -4,6 +4,7 @@
  *
  * Stránka sa spýta:  yahoo.php?s=KO,MCD,TSLA      ceny dnes vrátane premarketu a afterhours
  *                    yahoo.php?graf=KO&r=1mo       dlhší graf (r = 5d, 1mo, 6mo, 1y, 5y)
+ *                    yahoo.php?hladaj=coca         vyhľadanie firmy podľa názvu
  * Prehliadač nesmie čítať Yahoo priamo, preto to robí server.
  *
  * Robí to isté ako server.py – ten slúži iba na skúšanie na počítači.
@@ -120,6 +121,28 @@ function stiahni_z_yahoo(string $skratka, string $rozsah = '1d'): array
         'graf' => $body,
         'cas' => time(),
     ];
+}
+
+// --- Vyhľadanie podľa názvu --------------------------------------------------
+$hladaj = trim(substr($_GET['hladaj'] ?? '', 0, 50));
+if ($hladaj !== '') {
+    $typy = ['EQUITY' => 'akcia', 'ETF' => 'ETF', 'INDEX' => 'index', 'MUTUALFUND' => 'fond'];
+    $ch = curl_init('https://query1.finance.yahoo.com/v1/finance/search?q=' . rawurlencode($hladaj)
+                    . '&quotesCount=10&newsCount=0&listsCount=0');
+    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 10,
+                            CURLOPT_USERAGENT => 'Mozilla/5.0']);
+    $data = json_decode((string) curl_exec($ch), true);
+    $vysledky = [];
+    foreach ($data['quotes'] ?? [] as $q) {
+        if (empty($q['symbol']) || !isset($typy[$q['quoteType'] ?? ''])) continue;
+        $vysledky[] = ['skratka' => $q['symbol'],
+                       'nazov' => $q['longname'] ?? $q['shortname'] ?? $q['symbol'],
+                       'burza' => $q['exchDisp'] ?? $q['exchange'] ?? '',
+                       'typ' => $typy[$q['quoteType']]];
+        if (count($vysledky) === 6) break;
+    }
+    echo json_encode($vysledky);
+    exit;
 }
 
 // --- Dlhší graf -------------------------------------------------------------

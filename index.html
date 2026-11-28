@@ -82,7 +82,38 @@
     border: 1px solid var(--okraj);
     border-radius: 8px;
   }
-  input { width: 200px; text-transform: uppercase; }
+  input { width: 240px; }
+  header { position: relative; z-index: 5; }
+  /* návrhy firiem pod políčkom */
+  .navrhy {
+    position: absolute;
+    top: calc(100% - 4px);
+    right: 24px;
+    width: min(420px, calc(100% - 16px));
+    margin: 0;
+    padding: 4px;
+    list-style: none;
+    background: var(--karta);
+    border: 1px solid var(--okraj);
+    border-radius: 10px;
+    box-shadow: 0 10px 30px var(--tien);
+  }
+  .navrhy .nadpis { padding: 6px 10px 2px; font-size: 0.8rem; color: var(--tlmene); }
+  .navrhy button {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 0 10px;
+    width: 100%;
+    padding: 8px 10px;
+    text-align: left;
+    background: transparent;
+    color: var(--text);
+    border-radius: 6px;
+  }
+  .navrhy button b { grid-row: span 2; align-self: center; min-width: 4.5em; }
+  .navrhy .n-nazov { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .navrhy small { color: var(--tlmene); }
+  @media (hover: hover) { .navrhy button:hover { background: var(--jemne); filter: none; } }
   select { padding: 6px 8px; font-size: 0.9rem; }
   button {
     font: inherit;
@@ -283,6 +314,7 @@
     input { flex: 1; width: auto; min-width: 0; padding: 8px 10px; }
     form button { padding: 8px 12px; }
     .tema { order: 3; width: 38px; height: 38px; flex-shrink: 0; }
+    .navrhy { right: 8px; left: 8px; width: auto; }
     /* stav a nastavenia hustejšie, bez popisov (význam je v ponukách) */
     .stav { padding: 6px 10px; gap: 4px 10px; font-size: 0.8rem; }
     .nastavenia { margin-left: 0; width: 100%; gap: 6px; }
@@ -330,9 +362,10 @@
   <h1>📈 <span>Ticker</span><span class="podnadpis"> – moje akcie</span></h1>
   <button type="button" class="tema" id="tema" title="Prepnúť svetlý / tmavý režim" aria-label="Prepnúť svetlý / tmavý režim"></button>
   <form id="formular">
-    <input id="skratka" placeholder="napr. KO, AAPL" autocomplete="off" aria-label="Skratka akcie">
+    <input id="skratka" placeholder="skratka alebo názov firmy" autocomplete="off" aria-label="Skratka alebo názov firmy" enterkeyhint="search">
     <button type="submit">Pridaj</button>
   </form>
+  <ul class="navrhy" id="navrhy" hidden></ul>
 </header>
 
 <div class="stav">
@@ -826,41 +859,105 @@
   });
 
   // ---- Pridávanie, odoberanie, otváranie kariet ----
-  document.getElementById("formular").addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const pole = document.getElementById("skratka");
-    const tlacidlo = e.target.querySelector("button");
-    const sprava = document.getElementById("sprava");
-    const skratka = pole.value.trim().toUpperCase().split(":").pop();   // „NYSE:KO“ → „KO“
-    if (!skratka) return;
-    if (!/^[A-Z0-9.\-^=]{1,15}$/.test(skratka)) {
-      sprava.textContent = "Skratka môže obsahovať iba písmená, číslice, bodku a pomlčku.";
-      return;
-    }
+  // ---- Pridávanie: skratka alebo názov firmy ----
+  const pole = document.getElementById("skratka");
+  const zoznamNavrhov = document.getElementById("navrhy");
+  const spravaEl = document.getElementById("sprava");
+  const JE_SKRATKA = /^[A-Z0-9.\-^=]{1,15}$/;
+
+  function skryNavrhy() {
+    zoznamNavrhov.hidden = true;
+    zoznamNavrhov.innerHTML = "";
+  }
+
+  function ukazNavrhy(navrhy, nadpis) {
+    if (!navrhy.length) { skryNavrhy(); return; }
+    zoznamNavrhov.innerHTML = (nadpis ? `<li class="nadpis">${bezpecne(nadpis)}</li>` : "") +
+      navrhy.map(n => `<li><button type="button" data-skratka="${bezpecne(n.skratka)}">
+        <b>${bezpecne(n.skratka)}</b><span class="n-nazov">${bezpecne(n.nazov)}</span>
+        <small>${bezpecne(n.burza)} · ${bezpecne(n.typ)}${zoznam.includes(n.skratka) ? " · už sleduješ" : ""}</small>
+      </button></li>`).join("");
+    zoznamNavrhov.hidden = false;
+  }
+
+  async function hladajNazov(text) {
+    try {
+      const vysledky = await ziskaj("hladaj=" + encodeURIComponent(text));
+      return Array.isArray(vysledky) ? vysledky : [];
+    } catch (e) { return []; }
+  }
+
+  // Pri písaní hľadáme firmy (s malým oneskorením, nie pri každom písmene)
+  let casovacHladania = null;
+  pole.addEventListener("input", () => {
+    clearTimeout(casovacHladania);
+    const text = pole.value.trim();
+    if (text.length < 2) { skryNavrhy(); return; }
+    casovacHladania = setTimeout(async () => {
+      const navrhy = await hladajNazov(text);
+      if (pole.value.trim() === text) ukazNavrhy(navrhy);   // medzitým nepísal ďalej
+    }, 300);
+  });
+  pole.addEventListener("keydown", (e) => { if (e.key === "Escape") skryNavrhy(); });
+  document.addEventListener("click", (e) => {
+    if (!e.target.closest("#navrhy, #formular")) skryNavrhy();
+  });
+
+  zoznamNavrhov.addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-skratka]");
+    if (b) pridajSkratku(b.dataset.skratka);
+  });
+
+  // Pridá skratku – najprv overí, či ju Yahoo pozná.
+  // Vráti false iba vtedy, keď ju Yahoo nepozná (potom skúsime hľadať podľa názvu).
+  async function pridajSkratku(skratka) {
+    const tlacidlo = document.querySelector("#formular button");
     if (zoznam.includes(skratka)) {
-      sprava.textContent = skratka + " už sleduješ.";
+      spravaEl.textContent = skratka + " už sleduješ.";
       pole.value = "";
-      return;
+      skryNavrhy();
+      return true;
     }
-    // Najprv overíme, či skratku Yahoo pozná – neznámu nepridáme
     tlacidlo.disabled = true;
-    sprava.textContent = "Overujem " + skratka + " …";
+    spravaEl.textContent = "Overujem " + skratka + " …";
     try {
       const [u] = await ziskaj("s=" + encodeURIComponent(skratka));
-      if (!u || u.chyba) {
-        sprava.textContent = "Skratku " + skratka + " Yahoo nepozná – nepridal som ju.";
-        return;   // text v políčku necháme, aby sa dal opraviť
-      }
-      sprava.textContent = "";
+      if (!u || u.chyba) return false;
+      spravaEl.textContent = "";
       pole.value = "";
+      skryNavrhy();
       zoznam.push(skratka);
       udaje[skratka] = u;
       uloz("ticker-yahoo-zoznam", zoznam);
       nakresli();
+      return true;
     } catch (chyba) {
-      sprava.textContent = "Nepodarilo sa overiť " + skratka + ". Skús to o chvíľu znova.";
+      spravaEl.textContent = "Nepodarilo sa overiť " + skratka + ". Skús to o chvíľu znova.";
+      return true;   // chyba spojenia – ďalej nehľadáme
     } finally {
       tlacidlo.disabled = false;
+    }
+  }
+
+  document.getElementById("formular").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const text = pole.value.trim();
+    if (!text) return;
+    clearTimeout(casovacHladania);
+    const skratka = text.toUpperCase().split(":").pop();   // „NYSE:KO“ → „KO“
+
+    // 1. Vyzerá to ako skratka a Yahoo ju pozná → pridáme
+    if (JE_SKRATKA.test(skratka) && await pridajSkratku(skratka)) return;
+
+    // 2. Inak to berieme ako názov firmy a ponúkneme výber
+    spravaEl.textContent = "Hľadám „" + text + "“ …";
+    const navrhy = await hladajNazov(text);
+    if (navrhy.length) {
+      spravaEl.textContent = "";
+      ukazNavrhy(navrhy, "Vyber firmu:");
+    } else {
+      spravaEl.textContent = "„" + text + "“ som nenašiel – ani ako skratku, ani ako názov firmy.";
+      skryNavrhy();
     }
   });
 

@@ -2,6 +2,7 @@
 //
 //   ?s=KO,MCD,TSLA        ceny dnes vrátane premarketu a afterhours
 //   ?graf=KO&r=1mo        dlhší graf (r = 5d, 1mo, 6mo, 1y, 5y)
+//   ?hladaj=coca cola     vyhľadanie firmy podľa názvu
 //
 // Celý tento súbor skopíruj do editora na Cloudflare a klikni Nasadiť.
 
@@ -80,7 +81,31 @@ async function dlhyGraf(skratka, rozsah) {
   return { skratka: meta.symbol, mena: meta.currency || "", rozsah, body };
 }
 
+// Vyhľadanie podľa názvu – iba akcie, ETF a indexy (nie futures a opcie)
+const TYPY = { EQUITY: "akcia", ETF: "ETF", INDEX: "index", MUTUALFUND: "fond" };
+async function hladaj(text) {
+  const adresa = "https://query1.finance.yahoo.com/v1/finance/search?q=" + encodeURIComponent(text) +
+    "&quotesCount=10&newsCount=0&listsCount=0";
+  const odpoved = await fetch(adresa, {
+    headers: { "User-Agent": "Mozilla/5.0" },
+    cf: { cacheTtl: 3600, cacheEverything: true },
+  });
+  if (!odpoved.ok) throw new Error("Yahoo odpovedal " + odpoved.status);
+  const data = await odpoved.json();
+  return (data.quotes || [])
+    .filter(q => q.symbol && TYPY[q.quoteType])
+    .slice(0, 6)
+    .map(q => ({
+      skratka: q.symbol,
+      nazov: q.longname || q.shortname || q.symbol,
+      burza: q.exchDisp || q.exchange || "",
+      typ: TYPY[q.quoteType],
+    }));
+}
+
 async function odpovedz(adresa) {
+  const text = (adresa.searchParams.get("hladaj") || "").trim().slice(0, 50);
+  if (text) return hladaj(text).catch(e => ({ chyba: String(e.message || e) }));
   const graf = (adresa.searchParams.get("graf") || "").toUpperCase();
   if (graf) {
     const rozsah = adresa.searchParams.get("r") || "1mo";

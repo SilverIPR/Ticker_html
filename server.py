@@ -3,6 +3,7 @@
 Robí to isté ako Cloudflare Worker (hosting/cloudflare-worker.js):
     yahoo.php?s=KO,MCD        ceny dnes vrátane premarketu a afterhours
     yahoo.php?graf=KO&r=1mo   dlhší graf (r = 5d, 1mo, 6mo, 1y, 5y)
+    yahoo.php?hladaj=coca     vyhľadanie firmy podľa názvu
 
 Spustenie:  python server.py   potom otvor  http://localhost:8000/
 Ukončenie:  Ctrl+C v termináli
@@ -11,6 +12,7 @@ Ukončenie:  Ctrl+C v termináli
 import json
 import re
 import time
+import urllib.parse
 import urllib.request
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -91,7 +93,27 @@ def s_pamatou(kluc, sekund, funkcia, skratka):
     return hodnota
 
 
+TYPY = {"EQUITY": "akcia", "ETF": "ETF", "INDEX": "index", "MUTUALFUND": "fond"}
+
+
+def hladaj(text):
+    adresa = ("https://query1.finance.yahoo.com/v1/finance/search?q="
+              + urllib.parse.quote(text) + "&quotesCount=10&newsCount=0&listsCount=0")
+    poziadavka = urllib.request.Request(adresa, headers={"User-Agent": "Mozilla/5.0"})
+    with urllib.request.urlopen(poziadavka, timeout=10) as odpoved:
+        data = json.load(odpoved)
+    return [{"skratka": q["symbol"],
+             "nazov": q.get("longname") or q.get("shortname") or q["symbol"],
+             "burza": q.get("exchDisp") or q.get("exchange", ""),
+             "typ": TYPY[q["quoteType"]]}
+            for q in data.get("quotes", [])
+            if q.get("symbol") and q.get("quoteType") in TYPY][:6]
+
+
 def odpovedz(parametre):
+    text = parametre.get("hladaj", [""])[0].strip()[:50]
+    if text:
+        return s_pamatou("hladaj|" + text.lower(), 3600, lambda: hladaj(text), "")
     graf = parametre.get("graf", [""])[0].upper()
     if graf:
         rozsah = parametre.get("r", ["1mo"])[0]
