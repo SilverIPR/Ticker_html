@@ -305,7 +305,21 @@
       .karta svg { height: clamp(130px, calc((100svh - 120px) / 1.5 - 135px), 250px); }
     }
     .detail { padding: 12px 12px 14px; }
-    dialog { width: calc(100% - 16px); max-height: calc(100% - 16px); }
+    /* detail na celý displej */
+    dialog {
+      width: 100%;
+      height: 100%;
+      max-width: 100%;
+      max-height: 100%;
+      margin: 0;
+      border: 0;
+      border-radius: 0;
+    }
+    .detail {
+      min-height: 100%;
+      padding-top: max(12px, env(safe-area-inset-top));
+      padding-bottom: max(14px, env(safe-area-inset-bottom));
+    }
     footer { padding-bottom: max(24px, env(safe-area-inset-bottom)); }
   }
 </style>
@@ -703,9 +717,9 @@
 
   // Výška grafu podľa výšky displeja – čo najväčšia, ale aby sa okno zmestilo
   function vyskaGrafu() {
-    // na mobile skoro celá výška displeja, na počítači najviac 520 px
-    const najviac = window.innerWidth <= 600 ? 900 : 520;
-    return Math.round(Math.max(220, Math.min(window.innerHeight - 255, najviac)));
+    // na mobile (okno na celý displej) všetko miesto pod tlačidlami, na počítači najviac 520 px
+    if (window.innerWidth <= 600) return Math.round(Math.max(220, window.innerHeight - 250));
+    return Math.round(Math.max(220, Math.min(window.innerHeight - 255, 520)));
   }
 
   // den = údaje dnešného dňa (otvorenie/zatvorenie) – iba pri zobrazení „Deň“
