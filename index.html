@@ -409,6 +409,7 @@
         <option value="10">🔔 ±10 %</option>
       </select>
     </label>
+    <button type="button" class="zvoncek" id="instalovat" hidden>📲 Inštalovať<span class="dlhe"> na plochu</span></button>
     <button type="button" class="zvoncek" id="notifikacie" hidden>🔔 Povoliť<span class="dlhe"> oznámenia</span></button>
   </div>
 </div>
@@ -750,6 +751,23 @@
     ukazTlacidloOznameni();
     skontrolujUpozornenia();
   });
+
+  // ---- Inštalácia na plochu (Chrome ponúkne, keď stránka spĺňa podmienky) ----
+  let ponukaInstalacie = null;
+  const tlacidloInstalacie = document.getElementById("instalovat");
+  window.addEventListener("beforeinstallprompt", (e) => {
+    e.preventDefault();            // nezobrazovať lištu Chrome, máme vlastné tlačidlo
+    ponukaInstalacie = e;
+    tlacidloInstalacie.hidden = false;
+  });
+  tlacidloInstalacie.addEventListener("click", async () => {
+    if (!ponukaInstalacie) return;
+    ponukaInstalacie.prompt();
+    await ponukaInstalacie.userChoice.catch(() => {});
+    ponukaInstalacie = null;
+    tlacidloInstalacie.hidden = true;
+  });
+  window.addEventListener("appinstalled", () => { tlacidloInstalacie.hidden = true; });
 
   // Service worker je potrebný, aby oznámenia fungovali aj v Androide
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
