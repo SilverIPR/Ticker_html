@@ -196,7 +196,11 @@
   .odznak.hore { background: var(--rast); color: var(--karta); }
   .odznak.dole { background: var(--pokles); color: var(--karta); }
   .minigraf { position: relative; padding-top: 14px; }   /* riadok na nápisy nad grafom */
-  .karta svg { width: 100%; height: 90px; display: block; }
+  .karta svg { width: 100%; height: 100px; display: block; }
+  /* cena a premarket/afterhours v jednom riadku – keď sa nezmestia, zalomia sa */
+  .riadok-cien { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 12px; min-height: 2.2rem; }
+  .hlavicka .odznak { align-self: center; flex-shrink: 0; }
+  .kratke { display: none; }
   .pasmo-napis {
     position: absolute;
     top: 0;
@@ -271,16 +275,31 @@
   .odkaz { color: var(--akcent); font-size: 0.85rem; }
 
   @media (max-width: 600px) {
-    header { padding: 12px 16px; gap: 10px; }
-    h1 { font-size: 1.2rem; }
-    form { margin-left: 0; width: 100%; }
-    input { flex: 1; width: auto; min-width: 0; padding: 12px; }
-    form button { padding: 12px 18px; }
-    .tema { margin-left: auto; }
-    .stav { padding: 8px 16px; }
-    .nastavenia { margin-left: 0; width: 100%; }
-    main { padding: 16px 12px; }
-    .mriezka { gap: 12px; }
+    /* hlavička v jednom riadku: názov, políčko, Pridaj, téma */
+    header { padding: 8px 10px; gap: 8px; flex-wrap: nowrap; }
+    h1 { font-size: 1.1rem; white-space: nowrap; }
+    .podnadpis { display: none; }
+    form { margin-left: 0; flex: 1; min-width: 0; gap: 6px; }
+    input { flex: 1; width: auto; min-width: 0; padding: 8px 10px; }
+    form button { padding: 8px 12px; }
+    .tema { order: 3; width: 38px; height: 38px; flex-shrink: 0; }
+    /* stav a nastavenia hustejšie, bez popisov (význam je v ponukách) */
+    .stav { padding: 6px 10px; gap: 4px 10px; font-size: 0.8rem; }
+    .nastavenia { margin-left: 0; width: 100%; gap: 6px; }
+    .popis { display: none; }
+    select { padding: 4px 6px; font-size: 0.85rem; }
+    .prepinac button, .zvoncek { padding: 4px 8px; font-size: 0.8rem; }
+    main { padding: 8px 8px 12px; }
+    .mriezka { gap: 8px; }
+    /* karty: menej miesta okolo, vyšší graf */
+    .karta { padding: 10px 12px 8px; gap: 3px; }
+    .odober { top: 4px; right: 4px; }
+    .cena b { font-size: 1.35rem; }
+    .riadok-cien { min-height: 0; }
+    .dlhe { display: none; }
+    .kratke { display: inline; }
+    .karta .predlzene { font-size: 0.85rem; gap: 6px; }
+    .karta svg { height: 130px; }
     .detail { padding: 12px 12px 14px; }
     dialog { width: calc(100% - 16px); }
     footer { padding-bottom: max(24px, env(safe-area-inset-bottom)); }
@@ -290,7 +309,7 @@
 <body>
 
 <header>
-  <h1>📈 <span>Ticker</span> – moje akcie</h1>
+  <h1>📈 <span>Ticker</span><span class="podnadpis"> – moje akcie</span></h1>
   <button type="button" class="tema" id="tema" title="Prepnúť svetlý / tmavý režim" aria-label="Prepnúť svetlý / tmavý režim"></button>
   <form id="formular">
     <input id="skratka" placeholder="napr. KO, AAPL" autocomplete="off" aria-label="Skratka akcie">
@@ -303,8 +322,8 @@
   <span id="aktualizovane"></span>
   <span class="sprava" id="sprava"></span>
   <div class="nastavenia">
-    <label>Zoradiť
-      <select id="zoradenie">
+    <label><span class="popis">Zoradiť</span>
+      <select id="zoradenie" aria-label="Zoradiť">
         <option value="moje">moje poradie</option>
         <option value="rast">najväčší rast</option>
         <option value="pokles">najväčší pokles</option>
@@ -316,16 +335,16 @@
       <button type="button" data-mena="povodna" aria-pressed="true">USD</button>
       <button type="button" data-mena="EUR" aria-pressed="false">EUR</button>
     </span>
-    <label>Upozorniť pri
-      <select id="prah">
-        <option value="0">vypnuté</option>
-        <option value="2">±2 %</option>
-        <option value="3">±3 %</option>
-        <option value="5">±5 %</option>
-        <option value="10">±10 %</option>
+    <label><span class="popis">Upozorniť pri</span>
+      <select id="prah" aria-label="Upozorniť pri zmene o">
+        <option value="0">🔕 vypnuté</option>
+        <option value="2">🔔 ±2 %</option>
+        <option value="3">🔔 ±3 %</option>
+        <option value="5">🔔 ±5 %</option>
+        <option value="10">🔔 ±10 %</option>
       </select>
     </label>
-    <button type="button" class="zvoncek" id="notifikacie" hidden>🔔 Povoliť oznámenia</button>
+    <button type="button" class="zvoncek" id="notifikacie" hidden>🔔 Povoliť<span class="dlhe"> oznámenia</span></button>
   </div>
 </div>
 
@@ -531,15 +550,18 @@
       let mimo = "";
       if (u.mimo) {
         const m = vMene(u.mimo.cena, u.mena);
-        mimo = `<span class="stitok">${u.mimo.typ === "premarket" ? "Premarket" : "Afterhours"}</span>
+        const pre = u.mimo.typ === "premarket";
+        mimo = `<span class="stitok"><span class="dlhe">${pre ? "Premarket" : "Afterhours"}</span><span class="kratke">${pre ? "PRE" : "AH"}</span></span>
                 <span>${cislo(m.cena)}</span>
                 <span class="${smer(u.mimo.zmena)}">${percento(u.mimo.zmena)}</span>`;
       }
       obsah = `
-        <div class="hlavicka"><span class="symbol">${bezpecne(u.skratka)}</span><span class="nazov">${bezpecne(u.nazov)}</span></div>
-        <div class="cena"><b>${cislo(hlavna.cena)}</b><span class="mena">${hlavna.mena}</span>
-          <span class="${smer(u.zmena)}">${percento(u.zmena)}</span>${odznak}</div>
-        <div class="predlzene">${mimo}</div>
+        <div class="hlavicka"><span class="symbol">${bezpecne(u.skratka)}</span>${odznak}<span class="nazov">${bezpecne(u.nazov)}</span></div>
+        <div class="riadok-cien">
+          <div class="cena"><b>${cislo(hlavna.cena)}</b><span class="mena">${hlavna.mena}</span>
+            <span class="${smer(u.zmena)}">${percento(u.zmena)}</span></div>
+          ${mimo ? `<div class="predlzene">${mimo}</div>` : ""}
+        </div>
         ${grafDna(u)}`;
     }
     return `<div class="karta${trieda}" role="button" tabindex="0" data-skratka="${s}" aria-label="${s} – otvoriť dlhší graf">
