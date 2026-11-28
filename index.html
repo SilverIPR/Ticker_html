@@ -321,7 +321,7 @@
 
   @media (max-width: 600px) {
     /* hlavička v jednom riadku: názov, políčko, Pridaj, téma */
-    header { padding: 8px 10px; gap: 8px; flex-wrap: nowrap; }
+    header { padding: 8px 10px; padding-top: max(8px, env(safe-area-inset-top)); gap: 8px; flex-wrap: nowrap; }
     h1 { font-size: 1.1rem; white-space: nowrap; }
     .podnadpis { display: none; }
     form { margin-left: 0; flex: 1; min-width: 0; gap: 6px; }
@@ -336,6 +336,10 @@
     select { padding: 4px 6px; font-size: 0.85rem; }
     .prepinac button, .zvoncek { padding: 4px 8px; font-size: 0.8rem; }
     main { padding: 8px 8px 12px; }
+    body {
+      padding-left: env(safe-area-inset-left);
+      padding-right: env(safe-area-inset-right);
+    }
     .mriezka { gap: 8px; }
     /* karty: menej miesta okolo, vyšší graf */
     .karta { padding: 10px 12px 8px; gap: 3px; }
@@ -823,9 +827,25 @@
   }
 
   // Výška grafu podľa výšky displeja – čo najväčšia, ale aby sa okno zmestilo
+  // Výška systémových líšt hore a dole (stavový riadok, navigačná lišta Androidu)
+  function okrajeDispleja() {
+    const sonda = document.createElement("div");
+    sonda.style.cssText = "position:fixed;visibility:hidden;" +
+      "padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)";
+    document.body.appendChild(sonda);
+    const st = getComputedStyle(sonda);
+    const okraje = { hore: parseFloat(st.paddingTop) || 0, dole: parseFloat(st.paddingBottom) || 0 };
+    sonda.remove();
+    return okraje;
+  }
+
   function vyskaGrafu() {
     // na mobile (okno na celý displej) všetko miesto pod tlačidlami, na počítači najviac 520 px
-    if (window.innerWidth <= 600) return Math.round(Math.max(220, window.innerHeight - 250));
+    if (window.innerWidth <= 600) {
+      // odpočítame aj systémové lišty (v nainštalovanej aplikácii kreslíme až po okraj)
+      const lista = okrajeDispleja();
+      return Math.round(Math.max(220, window.innerHeight - 250 - lista.hore - lista.dole));
+    }
     return Math.round(Math.max(220, Math.min(window.innerHeight - 255, 520)));
   }
 
