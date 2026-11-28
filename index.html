@@ -896,11 +896,8 @@
     const b = e.target.closest("button");
     if (b) zobrazRozsah(b.dataset.r);
   });
-  // Zatvorenie jedným ťuknutím – reagujeme hneď na dotyk, nečakáme na „click“
-  document.getElementById("zavriet").addEventListener("pointerup", (e) => {
-    e.preventDefault();
-    document.getElementById("okno").close();
-  });
+  // Okno zatvárame až pri „click“ (nie pri dotyku prsta) – inak by Chrome v mobile
+  // poslal ťuknutie aj tlačidlu pod krížikom (prepínač svetlého/tmavého režimu)
   document.getElementById("zavriet").addEventListener("click", () => document.getElementById("okno").close());
   // Ťuknutie kamkoľvek (do okna aj mimo neho) okno zavrie –
   // okrem tlačidiel obdobia a odkazu na Yahoo
@@ -908,13 +905,19 @@
     if (e.target.closest("#rozsahy button, a")) return;
     document.getElementById("okno").close();
   });
-  // Po zavretí okna chvíľu ignorujeme ťuknutie na kartu – Chrome v mobile by inak
-  // ten istý dotyk poslal aj karte pod oknom a detail by sa hneď znova otvoril.
+  // Po zavretí okna chvíľu ignorujeme ťuknutia na stránku pod ním – Chrome v mobile
+  // by ten istý dotyk mohol poslať karte alebo tlačidlu pod oknom.
   let zatvoreneO = 0;
   document.getElementById("okno").addEventListener("close", () => {
     otvorena = null;
     zatvoreneO = Date.now();
   });
+  document.addEventListener("click", (e) => {
+    if (Date.now() - zatvoreneO < 500 && !e.target.closest("dialog")) {
+      e.stopPropagation();
+      e.preventDefault();
+    }
+  }, true);   // true = zachytíme klik skôr, než sa dostane k tlačidlu
 
   // ---- Pridávanie, odoberanie, otváranie kariet ----
   // ---- Pridávanie: skratka alebo názov firmy ----
