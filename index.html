@@ -650,35 +650,38 @@
   }
 
   // ---- Upozornenia ----
-  // Na karte sa ukážu vždy. Oznámenie v mobile/počítači príde najviac raz za deň
-  // pre každú akciu a smer – a iba keď je stránka otvorená.
+  // Na karte sa ukážu vždy. Oznámenie v mobile/počítači príde pri každom ďalšom
+  // násobku hranice: pri ±3 % teda pri 3 %, 6 %, 9 % … (pre každý smer zvlášť),
+  // v každý obchodný deň odznova – a iba keď je stránka otvorená.
   function skontrolujUpozornenia() {
     const prah = Number(nastavenia.prah);
     if (!prah || !("Notification" in window) || Notification.permission !== "granted") return;
-    const dnes = new Date().toISOString().slice(0, 10);
     const oznamene = nacitaj("ticker-oznamene", {});
     for (const s of zoznam) {
       const u = udaje[s];
       if (!u || u.chyba) continue;
       const celkom = zmenaOdVcera(u);
-      if (Math.abs(celkom) < prah) continue;
-      const kluc = `${s}|${dnes}|${celkom >= 0 ? "hore" : "dole"}|${prah}`;
-      if (oznamene[kluc]) continue;
-      oznamene[kluc] = true;
+      const stupen = Math.floor(Math.abs(celkom) / prah);   // 1 = 3 %, 2 = 6 % …
+      if (stupen < 1) continue;
+      const den = new Date(u.otvorenie * 1000).toISOString().slice(0, 10);   // obchodný deň
+      const kluc = `${s}|${den}|${celkom >= 0 ? "hore" : "dole"}|${prah}`;
+      if ((oznamene[kluc] || 0) >= stupen) continue;   // tento stupeň už bol oznámený
+      oznamene[kluc] = stupen;
       const cena = vMene(u.mimo ? u.mimo.cena : u.cena, u.mena);
       ukazOznamenie(`${s} ${celkom >= 0 ? "▲" : "▼"} ${percento(celkom)}`,
-                    `${u.nazov}: ${cislo(cena.cena)} ${cena.mena}`, s);
+                    `${u.nazov}: ${cislo(cena.cena)} ${cena.mena} (prekročené ${celkom >= 0 ? "+" : "−"}${stupen * prah} %)`, s);
     }
-    // staré záznamy (z iných dní) zahodíme
-    for (const k of Object.keys(oznamene)) if (!k.includes("|" + dnes + "|")) delete oznamene[k];
+    // záznamy staršie ako 4 dni zahodíme
+    const hranica = new Date(Date.now() - 4 * 86400000).toISOString().slice(0, 10);
+    for (const k of Object.keys(oznamene)) if (k.split("|")[1] < hranica) delete oznamene[k];
     uloz("ticker-oznamene", oznamene);
   }
 
   async function ukazOznamenie(nadpis, text, tag) {
     try {
       const sw = await navigator.serviceWorker?.getRegistration();
-      if (sw) sw.showNotification(nadpis, { body: text, tag, icon: "ikona.svg" });
-      else new Notification(nadpis, { body: text, tag, icon: "ikona.svg" });
+      if (sw) sw.showNotification(nadpis, { body: text, tag, renotify: true, icon: "ikona.svg" });
+      else new Notification(nadpis, { body: text, tag, renotify: true, icon: "ikona.svg" });
     } catch (e) { /* oznámenie sa nepodarilo – karta je aj tak zvýraznená */ }
     if (navigator.vibrate) navigator.vibrate(200);
   }
