@@ -826,24 +826,42 @@
   });
 
   // ---- Pridávanie, odoberanie, otváranie kariet ----
-  document.getElementById("formular").addEventListener("submit", (e) => {
+  document.getElementById("formular").addEventListener("submit", async (e) => {
     e.preventDefault();
     const pole = document.getElementById("skratka");
+    const tlacidlo = e.target.querySelector("button");
+    const sprava = document.getElementById("sprava");
     const skratka = pole.value.trim().toUpperCase().split(":").pop();   // „NYSE:KO“ → „KO“
-    pole.value = "";
     if (!skratka) return;
     if (!/^[A-Z0-9.\-^=]{1,15}$/.test(skratka)) {
-      document.getElementById("sprava").textContent = "Skratka môže obsahovať iba písmená, číslice, bodku a pomlčku.";
+      sprava.textContent = "Skratka môže obsahovať iba písmená, číslice, bodku a pomlčku.";
       return;
     }
     if (zoznam.includes(skratka)) {
-      document.getElementById("sprava").textContent = skratka + " už sleduješ.";
+      sprava.textContent = skratka + " už sleduješ.";
+      pole.value = "";
       return;
     }
-    zoznam.push(skratka);
-    uloz("ticker-yahoo-zoznam", zoznam);
-    nakresli();
-    obnov();
+    // Najprv overíme, či skratku Yahoo pozná – neznámu nepridáme
+    tlacidlo.disabled = true;
+    sprava.textContent = "Overujem " + skratka + " …";
+    try {
+      const [u] = await ziskaj("s=" + encodeURIComponent(skratka));
+      if (!u || u.chyba) {
+        sprava.textContent = "Skratku " + skratka + " Yahoo nepozná – nepridal som ju.";
+        return;   // text v políčku necháme, aby sa dal opraviť
+      }
+      sprava.textContent = "";
+      pole.value = "";
+      zoznam.push(skratka);
+      udaje[skratka] = u;
+      uloz("ticker-yahoo-zoznam", zoznam);
+      nakresli();
+    } catch (chyba) {
+      sprava.textContent = "Nepodarilo sa overiť " + skratka + ". Skús to o chvíľu znova.";
+    } finally {
+      tlacidlo.disabled = false;
+    }
   });
 
   const mriezka = document.getElementById("mriezka");
