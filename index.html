@@ -650,39 +650,59 @@
   }
 
   // ---- Upozornenia ----
-  // Na karte sa ukážu vždy. Oznámenie v mobile/počítači príde pri každom ďalšom
-  // násobku hranice: pri ±3 % teda pri 3 %, 6 %, 9 % … (pre každý smer zvlášť),
-  // v každý obchodný deň odznova – a iba keď je stránka otvorená.
-  // Navyše raz za deň oznámi otočku z plusu do mínusu.
+  // Na karte sa ukážu vždy. Oznámenie v mobile/počítači (iba keď je stránka otvorená):
+  //  • pri každom prekročení ďalšieho násobku hranice (pri ±3 %: 3, 6, 9 % … hore aj dole),
+  //  • a po každom oznámení aj pri otočke: keď sa cena vráti o celú hranicu späť
+  //    (napr. po +6 % klesne na +3 % → „otočka nadol“),
+  //  • a raz za deň pri otočke z plusu do mínusu.
+  // Krok je vždy celá hranica, aby kolísanie okolo jednej hodnoty nespôsobilo záplavu oznámení.
   function skontrolujUpozornenia() {
     const prah = Number(nastavenia.prah);
     if (!prah || !("Notification" in window) || Notification.permission !== "granted") return;
     const oznamene = nacitaj("ticker-oznamene", {});
+    const znak = (x) => (x > 0 ? "+" : x < 0 ? "−" : "");
+
     for (const s of zoznam) {
       const u = udaje[s];
       if (!u || u.chyba) continue;
       const celkom = zmenaOdVcera(u);
-      const stupen = Math.floor(Math.abs(celkom) / prah);   // 1 = 3 %, 2 = 6 % …
       const den = new Date(u.otvorenie * 1000).toISOString().slice(0, 10);   // obchodný deň
       const cena = vMene(u.mimo ? u.mimo.cena : u.cena, u.mena);
-
-      // Otočka z plusu do mínusu: dnes už bola nad včerajšou cenou, teraz je pod ňou
-      // (raz za obchodný deň)
-      const bolaVPluse = (u.graf || []).some(b => b[1] > u.vcera);
+      const popisCeny = `${u.nazov}: ${cislo(cena.cena)} ${cena.mena}`;
       const klucOtocky = `${s}|${den}|otocka`;
+
+      // Úroveň = koľko celých hraníc je cena od včera (napr. +2 = nad +6 %, −1 = pod −3 %)
+      const kluc = `${s}|${den}|${prah}`;
+      const stav = oznamene[kluc] || { uroven: 0, smer: 0 };
+      let nova = null;
+      if (celkom >= (stav.uroven + 1) * prah) nova = Math.floor(celkom / prah);        // ďalší krok hore
+      else if (celkom <= (stav.uroven - 1) * prah) nova = Math.ceil(celkom / prah);    // ďalší krok dole
+
+      if (nova !== null) {
+        const smer = nova > stav.uroven ? 1 : -1;
+        const otocka = stav.smer !== 0 && smer !== stav.smer;   // predtým išla opačne
+        const hranica = nova * prah;
+        let nadpis, text;
+        if (otocka) {
+          nadpis = `${s} ${smer > 0 ? "↗ otočka nahor" : "↘ otočka nadol"} ${percento(celkom)}`;
+          text = `${popisCeny} – vrátila sa na ${znak(hranica)}${Math.abs(hranica)} %` +
+                 (hranica === 0 ? (smer < 0 ? " (pod včerajšiu cenu)" : " (nad včerajšiu cenu)") : "");
+        } else {
+          nadpis = `${s} ${smer > 0 ? "▲" : "▼"} ${percento(celkom)}`;
+          text = `${popisCeny} (prekročené ${znak(hranica)}${Math.abs(hranica)} %)`;
+        }
+        ukazOznamenie(nadpis, text, s);
+        oznamene[kluc] = { uroven: nova, smer };
+        if (smer < 0 && celkom < 0 && stav.uroven > 0) oznamene[klucOtocky] = 1;   // otočka do mínusu už je v tomto oznámení
+      }
+
+      // Otočka z plusu do mínusu (aj bez dosiahnutia hranice): dnes bola v pluse, teraz je pod včerajšou cenou
+      const bolaVPluse = (u.graf || []).some(b => b[1] > u.vcera);
       if (celkom < 0 && bolaVPluse && !oznamene[klucOtocky]) {
         oznamene[klucOtocky] = 1;
         ukazOznamenie(`${s} ↘ otočka do mínusu ${percento(celkom)}`,
-                      `${u.nazov}: ${cislo(cena.cena)} ${cena.mena} – dnes bola v pluse, teraz klesá pod včerajšiu cenu`,
-                      s + "-otocka");
+                      `${popisCeny} – dnes bola v pluse, teraz klesá pod včerajšiu cenu`, s + "-otocka");
       }
-
-      if (stupen < 1) continue;
-      const kluc = `${s}|${den}|${celkom >= 0 ? "hore" : "dole"}|${prah}`;
-      if ((oznamene[kluc] || 0) >= stupen) continue;   // tento stupeň už bol oznámený
-      oznamene[kluc] = stupen;
-      ukazOznamenie(`${s} ${celkom >= 0 ? "▲" : "▼"} ${percento(celkom)}`,
-                    `${u.nazov}: ${cislo(cena.cena)} ${cena.mena} (prekročené ${celkom >= 0 ? "+" : "−"}${stupen * prah} %)`, s);
     }
     // záznamy staršie ako 4 dni zahodíme
     const hranica = new Date(Date.now() - 4 * 86400000).toISOString().slice(0, 10);
