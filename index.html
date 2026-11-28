@@ -693,7 +693,7 @@
           nadpis = `${s} ${smer > 0 ? "▲" : "▼"} ${percento(celkom)}`;
           text = `${popisCeny} (prekročené ${znak(hranica)}${Math.abs(hranica)} %)`;
         }
-        ukazOznamenie(nadpis, text, s);
+        ukazOznamenie(nadpis, text, s, smer);
         oznamene[kluc] = { uroven: nova, smer };
         if (smer < 0 && celkom < 0 && stav.uroven > 0) oznamene[klucOtocky] = 1;   // otočka do mínusu už je v tomto oznámení
       }
@@ -703,7 +703,7 @@
       if (celkom < 0 && bolaVPluse && !oznamene[klucOtocky]) {
         oznamene[klucOtocky] = 1;
         ukazOznamenie(`${s} ↘ otočka do mínusu ${percento(celkom)}`,
-                      `${popisCeny} – dnes bola v pluse, teraz klesá pod včerajšiu cenu`, s + "-otocka");
+                      `${popisCeny} – dnes bola v pluse, teraz klesá pod včerajšiu cenu`, s + "-otocka", -1);
       }
     }
     // záznamy staršie ako 4 dni zahodíme
@@ -712,11 +712,14 @@
     uloz("ticker-oznamene", oznamene);
   }
 
-  async function ukazOznamenie(nadpis, text, tag) {
+  // smer: 1 = rast (zelená ikona, 🟢), -1 = pokles (červená ikona, 🔴)
+  async function ukazOznamenie(nadpis, text, tag, smer) {
+    nadpis = (smer > 0 ? "🟢 " : "🔴 ") + nadpis;
+    const ikona = smer > 0 ? "ikona-hore.png" : "ikona-dole.png";
     try {
       const sw = await navigator.serviceWorker?.getRegistration();
-      if (sw) sw.showNotification(nadpis, { body: text, tag, renotify: true, icon: "ikona-192.png", badge: "odznak-96.png" });
-      else new Notification(nadpis, { body: text, tag, renotify: true, icon: "ikona-192.png", badge: "odznak-96.png" });
+      if (sw) sw.showNotification(nadpis, { body: text, tag, renotify: true, icon: ikona, badge: "odznak-96.png" });
+      else new Notification(nadpis, { body: text, tag, renotify: true, icon: ikona, badge: "odznak-96.png" });
     } catch (e) { /* oznámenie sa nepodarilo – karta je aj tak zvýraznená */ }
     if (navigator.vibrate) navigator.vibrate(200);
   }
