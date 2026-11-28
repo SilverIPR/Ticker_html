@@ -653,6 +653,7 @@
   // Na karte sa ukážu vždy. Oznámenie v mobile/počítači príde pri každom ďalšom
   // násobku hranice: pri ±3 % teda pri 3 %, 6 %, 9 % … (pre každý smer zvlášť),
   // v každý obchodný deň odznova – a iba keď je stránka otvorená.
+  // Navyše raz za deň oznámi otočku z plusu do mínusu.
   function skontrolujUpozornenia() {
     const prah = Number(nastavenia.prah);
     if (!prah || !("Notification" in window) || Notification.permission !== "granted") return;
@@ -662,12 +663,24 @@
       if (!u || u.chyba) continue;
       const celkom = zmenaOdVcera(u);
       const stupen = Math.floor(Math.abs(celkom) / prah);   // 1 = 3 %, 2 = 6 % …
-      if (stupen < 1) continue;
       const den = new Date(u.otvorenie * 1000).toISOString().slice(0, 10);   // obchodný deň
+      const cena = vMene(u.mimo ? u.mimo.cena : u.cena, u.mena);
+
+      // Otočka z plusu do mínusu: dnes už bola nad včerajšou cenou, teraz je pod ňou
+      // (raz za obchodný deň)
+      const bolaVPluse = (u.graf || []).some(b => b[1] > u.vcera);
+      const klucOtocky = `${s}|${den}|otocka`;
+      if (celkom < 0 && bolaVPluse && !oznamene[klucOtocky]) {
+        oznamene[klucOtocky] = 1;
+        ukazOznamenie(`${s} ↘ otočka do mínusu ${percento(celkom)}`,
+                      `${u.nazov}: ${cislo(cena.cena)} ${cena.mena} – dnes bola v pluse, teraz klesá pod včerajšiu cenu`,
+                      s + "-otocka");
+      }
+
+      if (stupen < 1) continue;
       const kluc = `${s}|${den}|${celkom >= 0 ? "hore" : "dole"}|${prah}`;
       if ((oznamene[kluc] || 0) >= stupen) continue;   // tento stupeň už bol oznámený
       oznamene[kluc] = stupen;
-      const cena = vMene(u.mimo ? u.mimo.cena : u.cena, u.mena);
       ukazOznamenie(`${s} ${celkom >= 0 ? "▲" : "▼"} ${percento(celkom)}`,
                     `${u.nazov}: ${cislo(cena.cena)} ${cena.mena} (prekročené ${celkom >= 0 ? "+" : "−"}${stupen * prah} %)`, s);
     }
