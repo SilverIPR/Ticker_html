@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#ffffff">
 <link rel="icon" href="ikona.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="ikona-192.png">
+<link rel="manifest" href="manifest.json">
 <title>Ticker – moje akcie</title>
 <script>
   // Tému nastavíme hneď, aby stránka pri načítaní nezablikala na bielo.
@@ -713,8 +715,8 @@
   async function ukazOznamenie(nadpis, text, tag) {
     try {
       const sw = await navigator.serviceWorker?.getRegistration();
-      if (sw) sw.showNotification(nadpis, { body: text, tag, renotify: true, icon: "ikona.svg" });
-      else new Notification(nadpis, { body: text, tag, renotify: true, icon: "ikona.svg" });
+      if (sw) sw.showNotification(nadpis, { body: text, tag, renotify: true, icon: "ikona-192.png", badge: "odznak-96.png" });
+      else new Notification(nadpis, { body: text, tag, renotify: true, icon: "ikona-192.png", badge: "odznak-96.png" });
     } catch (e) { /* oznámenie sa nepodarilo – karta je aj tak zvýraznená */ }
     if (navigator.vibrate) navigator.vibrate(200);
   }
