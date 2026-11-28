@@ -245,26 +245,30 @@
     box-shadow: 0 20px 60px var(--tien);
   }
   dialog::backdrop { background: var(--tien); }
-  .detail { position: relative; display: flex; flex-direction: column; gap: 12px; padding: 18px 20px 20px; }
-  .detail .hlavicka { padding-right: 44px; flex-wrap: wrap; }
-  .detail .zavriet { top: 12px; right: 12px; }
-  .rozsahy { display: flex; flex-wrap: wrap; gap: 6px; }
+  .detail { position: relative; display: flex; flex-direction: column; gap: 8px; padding: 14px 18px 16px; }
+  .detail .hlavicka { padding-right: 44px; flex-wrap: wrap; row-gap: 0; }
+  .detail .cena b { font-size: 1.4rem; }
+  .detail .zavriet { top: 10px; right: 10px; }
+  .rozsahy { display: flex; gap: 6px; }
   .rozsahy button {
+    flex: 1;
+    min-width: 0;
+    padding: 6px 4px;
     padding: 6px 12px;
     background: var(--jemne);
     color: var(--text);
     font-size: 0.9rem;
   }
   .rozsahy button[aria-pressed="true"] { background: var(--akcent); color: white; }
-  .velky-graf { position: relative; min-height: 240px; }
+  .velky-graf { position: relative; }
   .velky-graf svg { width: 100%; display: block; overflow: visible; }
   .velky-graf text.pasmo { fill: var(--mimo); font-size: 10px; font-weight: 600; letter-spacing: 0.05em; }
   .velky-graf text.pasmo.otvorene { fill: var(--tlmene); }
   .velky-graf text { fill: var(--tlmene); font-size: 11px; font-family: inherit; }
-  .velky-graf .nacitavam { color: var(--tlmene); padding: 100px 0; text-align: center; }
-  .suhrn { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 0.9rem; color: var(--tlmene); font-variant-numeric: tabular-nums; }
+  .velky-graf .nacitavam { color: var(--tlmene); text-align: center; display: grid; place-items: center; }
+  .suhrn { display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: 0.85rem; color: var(--tlmene); font-variant-numeric: tabular-nums; }
   .suhrn b { color: var(--text); font-weight: 600; }
-  .odkaz { color: var(--akcent); font-size: 0.9rem; }
+  .odkaz { color: var(--akcent); font-size: 0.85rem; }
 
   @media (max-width: 600px) {
     header { padding: 12px 16px; gap: 10px; }
@@ -277,8 +281,8 @@
     .nastavenia { margin-left: 0; width: 100%; }
     main { padding: 16px 12px; }
     .mriezka { gap: 12px; }
-    .detail { padding: 16px 14px; }
-    .velky-graf { min-height: 200px; }
+    .detail { padding: 12px 12px 14px; }
+    dialog { width: calc(100% - 16px); }
     footer { padding-bottom: max(24px, env(safe-area-inset-bottom)); }
   }
 </style>
@@ -340,12 +344,12 @@
     <div class="hlavicka"><span class="symbol" id="okno-nadpis"></span><span class="nazov" id="okno-nazov"></span></div>
     <div class="cena" id="okno-cena"></div>
     <div class="rozsahy" id="rozsahy" role="group" aria-label="Obdobie grafu">
-      <button type="button" data-r="1d">Deň</button>
-      <button type="button" data-r="5d">Týždeň</button>
-      <button type="button" data-r="1mo">Mesiac</button>
-      <button type="button" data-r="6mo">6 mesiacov</button>
-      <button type="button" data-r="1y">Rok</button>
-      <button type="button" data-r="5y">5 rokov</button>
+      <button type="button" data-r="1d" title="Deň" aria-label="Deň">1D</button>
+      <button type="button" data-r="5d" title="Týždeň" aria-label="Týždeň">1T</button>
+      <button type="button" data-r="1mo" title="Mesiac" aria-label="Mesiac">1M</button>
+      <button type="button" data-r="6mo" title="6 mesiacov" aria-label="6 mesiacov">6M</button>
+      <button type="button" data-r="1y" title="Rok" aria-label="Rok">1R</button>
+      <button type="button" data-r="5y" title="5 rokov" aria-label="5 rokov">5R</button>
     </div>
     <div class="velky-graf" id="velky-graf"></div>
     <div class="suhrn" id="suhrn"></div>
@@ -659,7 +663,7 @@
       nakresliVelkyGraf(u.graf, u.mena, "1d", u.vcera, u);
       return;
     }
-    miesto.innerHTML = '<div class="nacitavam">Načítavam graf …</div>';
+    miesto.innerHTML = `<div class="nacitavam" style="height:${vyskaGrafu()}px">Načítavam graf …</div>`;
     suhrn.innerHTML = "";
     try {
       const g = await ziskaj("graf=" + encodeURIComponent(skratka) + "&r=" + rozsah);
@@ -667,8 +671,13 @@
       if (g.chyba || !g.body || g.body.length < 2) throw new Error(g.chyba);
       nakresliVelkyGraf(g.body, g.mena, rozsah, null);
     } catch (e) {
-      miesto.innerHTML = '<div class="nacitavam">Graf sa nepodarilo načítať. Je Worker na Cloudflare aktualizovaný?</div>';
+      miesto.innerHTML = `<div class="nacitavam" style="height:${vyskaGrafu()}px">Graf sa nepodarilo načítať. Skús to o chvíľu znova.</div>`;
     }
+  }
+
+  // Výška grafu podľa výšky displeja – čo najväčšia, ale aby sa okno zmestilo
+  function vyskaGrafu() {
+    return Math.round(Math.max(220, Math.min(window.innerHeight - 290, 460)));
   }
 
   // den = údaje dnešného dňa (otvorenie/zatvorenie) – iba pri zobrazení „Deň“
@@ -676,7 +685,7 @@
     const miesto = document.getElementById("velky-graf");
     const suhrn = document.getElementById("suhrn");
     if (!body || body.length < 2) {
-      miesto.innerHTML = '<div class="nacitavam">Na tento deň zatiaľ nie sú údaje.</div>';
+      miesto.innerHTML = `<div class="nacitavam" style="height:${vyskaGrafu()}px">Na tento deň zatiaľ nie sú údaje.</div>`;
       suhrn.innerHTML = "";
       return;
     }
@@ -684,7 +693,7 @@
     const ceny = body.map(b => prepocet(b[1]));
     // Graf kreslíme presne na šírku okna, aby sa písmo neroztiahlo
     const S = Math.max(280, Math.round(miesto.clientWidth || 700));
-    const V = window.innerWidth <= 600 ? 200 : 240;
+    const V = vyskaGrafu();
     const L = 8, R = 62, H = 20, D = 26;   // okraje
     const t0 = body[0][0];
     const t1 = den ? Math.max(body[body.length - 1][0], den.zatvorenie) : body[body.length - 1][0];
