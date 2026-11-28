@@ -196,7 +196,7 @@
   .odznak.hore { background: var(--rast); color: var(--karta); }
   .odznak.dole { background: var(--pokles); color: var(--karta); }
   .minigraf { position: relative; padding-top: 14px; }   /* riadok na nápisy nad grafom */
-  .karta svg { width: 100%; height: 100px; display: block; }
+  .karta svg { width: 100%; height: 130px; display: block; }
   /* cena a premarket/afterhours v jednom riadku – keď sa nezmestia, zalomia sa */
   .riadok-cien { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 12px; min-height: 2.2rem; }
   .hlavicka .odznak { align-self: center; flex-shrink: 0; }
@@ -299,7 +299,11 @@
     .dlhe { display: none; }
     .kratke { display: inline; }
     .karta .predlzene { font-size: 0.85rem; gap: 6px; }
-    .karta svg { height: 130px; }
+    /* graf na karte podľa výšky displeja – na obrazovku sa zmestia asi 2 karty */
+    .karta svg { height: clamp(130px, calc((100vh - 120px) / 2 - 135px), 300px); }
+    @supports (height: 100svh) {
+      .karta svg { height: clamp(130px, calc((100svh - 120px) / 2 - 135px), 300px); }
+    }
     .detail { padding: 12px 12px 14px; }
     dialog { width: calc(100% - 16px); max-height: calc(100% - 16px); }
     footer { padding-bottom: max(24px, env(safe-area-inset-bottom)); }
