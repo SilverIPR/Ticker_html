@@ -301,7 +301,7 @@
     .karta .predlzene { font-size: 0.85rem; gap: 6px; }
     .karta svg { height: 130px; }
     .detail { padding: 12px 12px 14px; }
-    dialog { width: calc(100% - 16px); }
+    dialog { width: calc(100% - 16px); max-height: calc(100% - 16px); }
     footer { padding-bottom: max(24px, env(safe-area-inset-bottom)); }
   }
 </style>
@@ -699,7 +699,9 @@
 
   // Výška grafu podľa výšky displeja – čo najväčšia, ale aby sa okno zmestilo
   function vyskaGrafu() {
-    return Math.round(Math.max(220, Math.min(window.innerHeight - 290, 460)));
+    // na mobile skoro celá výška displeja, na počítači najviac 520 px
+    const najviac = window.innerWidth <= 600 ? 900 : 520;
+    return Math.round(Math.max(220, Math.min(window.innerHeight - 255, najviac)));
   }
 
   // den = údaje dnešného dňa (otvorenie/zatvorenie) – iba pri zobrazení „Deň“
@@ -748,8 +750,9 @@
       svg += `<line x1="${L}" x2="${S - R}" y1="${y(prepocet(vcera))}" y2="${y(prepocet(vcera))}" stroke="var(--tlmene)" stroke-dasharray="4 4"/>`;
     }
     // vodorovné čiary mriežky s cenami
-    for (let i = 0; i <= 3; i++) {
-      const c = min + (max - min) * i / 3;
+    const ciar = V > 420 ? 6 : 3;   // na vysokom grafe viac cien na osi
+    for (let i = 0; i <= ciar; i++) {
+      const c = min + (max - min) * i / ciar;
       svg += `<line x1="${L}" x2="${S - R}" y1="${y(c)}" y2="${y(c)}" stroke="var(--okraj)" vector-effect="non-scaling-stroke"/>`;
       svg += `<text x="${S - R + 6}" y="${y(c) + 4}">${cislo(c)}</text>`;
     }
