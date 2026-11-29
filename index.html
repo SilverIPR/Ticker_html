@@ -309,6 +309,7 @@
   }
   .trh-detail #trh-zalozky { position: sticky; top: 0; z-index: 1; background: var(--karta); padding: 4px 0; }
   .trh-info { color: var(--tlmene); font-size: 0.8rem; }
+  .trh-poradie { display: flex; align-items: center; gap: 8px; color: var(--tlmene); font-size: 0.85rem; }
   .trh-zoznam { display: flex; flex-direction: column; gap: 6px; }
   .trh-zoznam .karta.riadok { cursor: pointer; }
   .trh-zoznam .pridaj-trh {
@@ -492,6 +493,14 @@
       <button type="button" data-trh="aktivne" aria-pressed="true" title="Najaktívnejšie – najväčší objem obchodov">🔥 Aktívne</button>
       <button type="button" data-trh="rast" aria-pressed="false">▲ Rastú</button>
       <button type="button" data-trh="pokles" aria-pressed="false">▼ Klesajú</button>
+    </div>
+    <div class="trh-poradie">
+      <span>Zoradiť:</span>
+      <span class="prepinac" id="trh-poradie" role="group" aria-label="Zoradiť prehľad">
+        <button type="button" data-poradie="povodne" aria-pressed="true" title="Poradie od Yahoo">Pôvodne</button>
+        <button type="button" data-poradie="kusy" aria-pressed="false" title="Podľa počtu zobchodovaných akcií">Kusy</button>
+        <button type="button" data-poradie="objem" aria-pressed="false" title="Podľa objemu obchodov v peniazoch">Objem</button>
+      </span>
     </div>
     <div class="trh-info" id="trh-info"></div>
     <div class="trh-zoznam" id="trh-zoznam"></div>
@@ -1436,9 +1445,16 @@
          : Math.round(o).toLocaleString("sk-SK") + " " + z;
   };
 
+  // Čo meria čiara a číslo pod riadkom: pri „Kusy“ počet akcií, inak peniaze
+  const trhPoradie = () => ["povodne", "kusy", "objem"].includes(nastavenia.trhPoradie) ? nastavenia.trhPoradie : "povodne";
+  const vKusoch = () => trhPoradie() === "kusy";
+  const velkost = (a) => vKusoch() ? a.objem : objemPeniaze(a)?.cena;
+  const kusyText = (k) => k >= 1e9 ? cislo(k / 1e9) + " mld. ks" : k >= 1e6 ? cislo(k / 1e6) + " mil. ks"
+                        : Math.round(k).toLocaleString("sk-SK") + " ks";
+
   function riadokTrhu(a, maxObjem) {
     const p = objemPeniaze(a);
-    const pomer = p && maxObjem ? Math.max(1, p.cena / maxObjem * 100) : 0;
+    const pomer = p && maxObjem ? Math.max(1, (velkost(a) || 0) / maxObjem * 100) : 0;
     const s = bezpecne(a.skratka);
     const hlavna = vMene(a.cena, a.mena);
     let mimoCena = "", mimoZmena = "";
@@ -1455,15 +1471,21 @@
         title="${mam ? s + " už sleduješ" : "Pridať " + s + " do môjho zoznamu"}" aria-label="${mam ? s + " už sleduješ" : "Pridať " + s}">${mam ? "✓" : "+"}</button>
       ${p ? `<div class="objem" title="Objem obchodov dnes: ${objemText(p)} (${Math.round(a.objem).toLocaleString("sk-SK")} akcií)">
         <div class="objem-ciara"><span style="width:${pomer.toFixed(1)}%"></span></div>
-        <span class="objem-text">${objemText(p)}</span></div>` : ""}
+        <span class="objem-text">${vKusoch() ? kusyText(a.objem) : objemText(p)}</span></div>` : ""}
     </div>`;
   }
 
   function nakresliTrh() {
-    // dĺžka čiary objemu = pomer k najväčšiemu objemu v tomto zozname
-    const maxObjem = Math.max(0, ...trhAkcie.map(a => objemPeniaze(a)?.cena || 0));
-    trhZoznam.innerHTML = trhAkcie.length
-      ? trhAkcie.map(a => riadokTrhu(a, maxObjem)).join("")
+    for (const b of document.querySelectorAll("#trh-poradie button")) {
+      b.setAttribute("aria-pressed", b.dataset.poradie === trhPoradie());
+    }
+    // zoradenie: pôvodne (od Yahoo) alebo od najväčšieho počtu kusov / objemu
+    const akcie = trhPoradie() === "povodne" ? trhAkcie
+      : trhAkcie.slice().sort((a, b) => (velkost(b) || 0) - (velkost(a) || 0));
+    // dĺžka čiary = pomer k najväčšej hodnote v tomto zozname
+    const maxObjem = Math.max(0, ...trhAkcie.map(a => velkost(a) || 0));
+    trhZoznam.innerHTML = akcie.length
+      ? akcie.map(a => riadokTrhu(a, maxObjem)).join("")
       : '<p class="prazdne">V tomto zozname teraz nie je žiadna akcia.</p>';
   }
 
@@ -1482,7 +1504,7 @@
       const popis = { aktivne: "s najväčším počtom zobchodovaných kusov", rast: "s najväčším rastom dnes", pokles: "s najväčším poklesom dnes" }[druh];
       trhInfo.textContent = `${trhAkcie.length} akcií ${popis}` +
         (v.spolu > trhAkcie.length ? ` (z ${v.spolu})` : "") +
-        ". Čiara = objem obchodov v peniazoch oproti najväčšiemu v zozname. Ťukni na riadok pre graf, + pridá akciu.";
+        ". Čiara = objem obchodov oproti najväčšiemu v zozname. Ťukni na riadok pre graf, + pridá akciu.";
       nakresliTrh();
     } catch (e) {
       if (trhDruh !== druh) return;
@@ -1495,6 +1517,14 @@
     nacitajTrh(trhDruh);
   });
   document.getElementById("trh-zavriet").addEventListener("click", () => trhOkno.close());
+  document.getElementById("trh-poradie").addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-poradie]");
+    if (!b) return;
+    nastavenia.trhPoradie = b.dataset.poradie;
+    uloz("ticker-nastavenia", nastavenia);
+    nakresliTrh();
+    trhOkno.scrollTop = 0;   // späť na začiatok zoznamu
+  });
   trhOkno.addEventListener("click", (e) => { if (e.target === trhOkno) trhOkno.close(); });   // klik mimo okna
   document.getElementById("trh-zalozky").addEventListener("click", (e) => {
     const b = e.target.closest("button[data-trh]");
