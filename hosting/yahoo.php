@@ -3,7 +3,7 @@
  * Ticker – prostredník medzi stránkou a Yahoo Finance.
  *
  * Stránka sa spýta:  yahoo.php?s=KO,MCD,TSLA      ceny dnes vrátane premarketu a afterhours
- *                    yahoo.php?graf=KO&r=1mo       dlhší graf (r = 5d, 1mo, 6mo, 1y, 5y)
+ *                    yahoo.php?graf=KO&r=1mo       graf so sviečkami (r = 1d, 5d, 1mo, 6mo, 1y, 5y)
  *                    yahoo.php?hladaj=coca         vyhľadanie firmy podľa názvu
  * Prehliadač nesmie čítať Yahoo priamo, preto to robí server.
  *
@@ -27,7 +27,7 @@ if (in_array($povod, POVOLENE_STRANKY, true)) {
 
 // rozsah grafu -> [interval, koľko sekúnd si odpoveď pamätať]
 const ROZSAHY = [
-    '5d' => ['15m', 300], '1mo' => ['1d', 1800], '6mo' => ['1d', 3600],
+    '1d' => ['1m', 60], '5d' => ['15m', 300], '1mo' => ['1d', 1800], '6mo' => ['1d', 3600],
     '1y' => ['1d', 3600], '5y' => ['1wk', 3600],
 ];
 
@@ -46,12 +46,13 @@ if (!is_dir($priecinok_pamate)) {
     @mkdir($priecinok_pamate, 0755);
 }
 
-function stiahni_z_yahoo(string $skratka, string $rozsah = '1d'): array
+// $ako_graf = true: body [čas, záver, otvorenie, najvyššia, najnižšia] pre sviečkový graf
+function stiahni_z_yahoo(string $skratka, string $rozsah = '1d', bool $ako_graf = false): array
 {
-    $dnes = $rozsah === '1d';
-    $interval = $dnes ? '1m' : ROZSAHY[$rozsah][0];
+    $dnes = !$ako_graf;
+    $interval = ROZSAHY[$rozsah][0];
     $adresa = 'https://query1.finance.yahoo.com/v8/finance/chart/' . rawurlencode($skratka)
-            . "?range=$rozsah&interval=$interval&includePrePost=" . ($dnes ? 'true' : 'false');
+            . "?range=$rozsah&interval=$interval&includePrePost=" . ($rozsah === '1d' ? 'true' : 'false');
     $ch = curl_init($adresa);
     curl_setopt_array($ch, [
         CURLOPT_RETURNTRANSFER => true,
@@ -78,12 +79,16 @@ function stiahni_z_yahoo(string $skratka, string $rozsah = '1d'): array
     $koniec = $meta['currentTradingPeriod']['regular']['end'];
 
     $casy = $vysledok['timestamp'] ?? [];
-    $ceny = $vysledok['indicators']['quote'][0]['close'] ?? [];
+    $q = $vysledok['indicators']['quote'][0] ?? [];
+    $ceny = $q['close'] ?? [];
     $body = [];
     foreach ($casy as $i => $t) {
-        if (isset($ceny[$i])) {
-            $body[] = [$t, round($ceny[$i], 4)];
-        }
+        if (!isset($ceny[$i])) continue;
+        $c = $ceny[$i];
+        $body[] = $ako_graf
+            ? [$t, round($c, 4), round($q['open'][$i] ?? $c, 4),
+               round($q['high'][$i] ?? $c, 4), round($q['low'][$i] ?? $c, 4)]
+            : [$t, round($c, 4)];
     }
 
     if (!$dnes) {
@@ -158,7 +163,7 @@ if ($graf !== '') {
         echo file_get_contents($subor);
         exit;
     }
-    $udaje = stiahni_z_yahoo($graf, $rozsah);
+    $udaje = stiahni_z_yahoo($graf, $rozsah, true);
     if (!isset($udaje['chyba'])) {
         @file_put_contents($subor, json_encode($udaje));
     }

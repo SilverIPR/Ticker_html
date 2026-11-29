@@ -1,7 +1,7 @@
 // Ticker – prostredník medzi stránkou a Yahoo Finance (Cloudflare Worker).
 //
 //   ?s=KO,MCD,TSLA        ceny dnes vrátane premarketu a afterhours
-//   ?graf=KO&r=1mo        dlhší graf (r = 5d, 1mo, 6mo, 1y, 5y)
+//   ?graf=KO&r=1mo        graf so sviečkami (r = 1d, 5d, 1mo, 6mo, 1y, 5y)
 //   ?hladaj=coca cola     vyhľadanie firmy podľa názvu
 //
 // Celý tento súbor skopíruj do editora na Cloudflare a klikni Nasadiť.
@@ -13,6 +13,7 @@ const POVOLENE_STRANKY = [   // odkiaľ sa stránka môže pýtať
 ];
 // rozsah grafu -> [interval, koľko sekúnd si odpoveď pamätať]
 const ROZSAHY = {
+  "1d": ["1m", 60],   // deň so sviečkami (vrátane premarketu a afterhours)
   "5d": ["15m", 300],
   "1mo": ["1d", 1800],
   "6mo": ["1d", 3600],
@@ -21,7 +22,11 @@ const ROZSAHY = {
 };
 const SKRATKA = /^[A-Z0-9.\-^=]{1,15}$/;
 
-async function yahoo(skratka, rozsah, interval, prePost, pamat) {
+const zaokruhli = (x) => Math.round(x * 10000) / 10000;
+
+// ohlc = true: bod je [čas, záver, otvorenie, najvyššia, najnižšia] (pre sviečkový graf),
+// inak iba [čas, záver]
+async function yahoo(skratka, rozsah, interval, prePost, pamat, ohlc = false) {
   const adresa = "https://query1.finance.yahoo.com/v8/finance/chart/" +
     encodeURIComponent(skratka) + `?range=${rozsah}&interval=${interval}&includePrePost=${prePost}`;
   const odpoved = await fetch(adresa, {
@@ -33,10 +38,15 @@ async function yahoo(skratka, rozsah, interval, prePost, pamat) {
   if (!vysledok) throw new Error("neznáma skratka");
 
   const casy = vysledok.timestamp || [];
-  const ceny = vysledok.indicators?.quote?.[0]?.close || [];
+  const q = vysledok.indicators?.quote?.[0] || {};
+  const ceny = q.close || [];
   const body = [];
   casy.forEach((t, i) => {
-    if (ceny[i] != null) body.push([t, Math.round(ceny[i] * 10000) / 10000]);
+    const c = ceny[i];
+    if (c == null) return;
+    if (!ohlc) { body.push([t, zaokruhli(c)]); return; }
+    body.push([t, zaokruhli(c), zaokruhli(q.open?.[i] ?? c),
+               zaokruhli(q.high?.[i] ?? c), zaokruhli(q.low?.[i] ?? c)]);
   });
   return { meta: vysledok.meta, body };
 }
@@ -77,7 +87,7 @@ async function dnes(skratka) {
 
 async function dlhyGraf(skratka, rozsah) {
   const [interval, pamat] = ROZSAHY[rozsah];
-  const { meta, body } = await yahoo(skratka, rozsah, interval, false, pamat);
+  const { meta, body } = await yahoo(skratka, rozsah, interval, rozsah === "1d", pamat, true);
   return { skratka: meta.symbol, mena: meta.currency || "", rozsah, body };
 }
 

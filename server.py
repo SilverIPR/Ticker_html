@@ -2,7 +2,7 @@
 
 Robí to isté ako Cloudflare Worker (hosting/cloudflare-worker.js):
     yahoo.php?s=KO,MCD        ceny dnes vrátane premarketu a afterhours
-    yahoo.php?graf=KO&r=1mo   dlhší graf (r = 5d, 1mo, 6mo, 1y, 5y)
+    yahoo.php?graf=KO&r=1mo   graf so sviečkami (r = 1d, 5d, 1mo, 6mo, 1y, 5y)
     yahoo.php?hladaj=coca     vyhľadanie firmy podľa názvu
 
 Spustenie:  python server.py   potom otvor  http://localhost:8000/
@@ -22,12 +22,13 @@ PORT = 8000
 MAX_SKRATIEK = 30
 SKRATKA = re.compile(r"[A-Z0-9.\-^=]{1,15}")
 # rozsah grafu -> (interval, koľko sekúnd si odpoveď pamätať)
-ROZSAHY = {"5d": ("15m", 300), "1mo": ("1d", 1800), "6mo": ("1d", 3600),
+ROZSAHY = {"1d": ("1m", 60), "5d": ("15m", 300), "1mo": ("1d", 1800), "6mo": ("1d", 3600),
            "1y": ("1d", 3600), "5y": ("1wk", 3600)}
 pamat = {}  # kľúč -> (čas, údaje)
 
 
-def yahoo(skratka, rozsah, interval, pre_post):
+def yahoo(skratka, rozsah, interval, pre_post, ohlc=False):
+    """ohlc=True: bod je [čas, záver, otvorenie, najvyššia, najnižšia], inak [čas, záver]."""
     adresa = ("https://query1.finance.yahoo.com/v8/finance/chart/"
               f"{skratka}?range={rozsah}&interval={interval}"
               f"&includePrePost={'true' if pre_post else 'false'}")
@@ -35,8 +36,20 @@ def yahoo(skratka, rozsah, interval, pre_post):
     with urllib.request.urlopen(poziadavka, timeout=10) as odpoved:
         vysledok = json.load(odpoved)["chart"]["result"][0]
     casy = vysledok.get("timestamp") or []
-    ceny = vysledok["indicators"]["quote"][0].get("close") or [] if casy else []
-    body = [[t, round(c, 4)] for t, c in zip(casy, ceny) if c is not None]
+    q = vysledok["indicators"]["quote"][0] if casy else {}
+    ceny = q.get("close") or []
+    body = []
+    for i, (t, c) in enumerate(zip(casy, ceny)):
+        if c is None:
+            continue
+        if not ohlc:
+            body.append([t, round(c, 4)])
+            continue
+        def hodnota(kluc):
+            zoznam = q.get(kluc) or []
+            v = zoznam[i] if i < len(zoznam) else None
+            return round(c if v is None else v, 4)
+        body.append([t, round(c, 4), hodnota("open"), hodnota("high"), hodnota("low")])
     return vysledok["meta"], body
 
 
@@ -76,7 +89,7 @@ def dnes(skratka):
 
 def dlhy_graf(skratka, rozsah):
     interval, _ = ROZSAHY[rozsah]
-    meta, body = yahoo(skratka, rozsah, interval, False)
+    meta, body = yahoo(skratka, rozsah, interval, rozsah == "1d", ohlc=True)
     return {"skratka": meta["symbol"], "mena": meta.get("currency", ""),
             "rozsah": rozsah, "body": body}
 

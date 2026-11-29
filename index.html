@@ -309,6 +309,8 @@
     font-size: 0.9rem;
   }
   .rozsahy button[aria-pressed="true"] { background: var(--akcent); color: white; }
+  /* prepínač čiara / sviečky – na konci riadku, oddelený */
+  .rozsahy .typ-grafu { flex: 0 0 auto; margin-left: 6px; padding: 6px 10px; display: grid; place-items: center; }
   .velky-graf { position: relative; }
   .velky-graf svg { width: 100%; display: block; overflow: visible; }
   .velky-graf text.pasmo { fill: var(--mimo); font-size: 10px; font-weight: 600; letter-spacing: 0.05em; }
@@ -439,6 +441,12 @@
       <button type="button" data-r="6mo" title="6 mesiacov" aria-label="6 mesiacov">6M</button>
       <button type="button" data-r="1y" title="Rok" aria-label="Rok">1R</button>
       <button type="button" data-r="5y" title="5 rokov" aria-label="5 rokov">5R</button>
+      <button type="button" id="typ-grafu" class="typ-grafu" title="Sviečkový graf" aria-label="Sviečkový graf" aria-pressed="false">
+        <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="currentColor" stroke="currentColor">
+          <line x1="4.5" y1="1.5" x2="4.5" y2="14.5" stroke-width="1.2"/><rect x="2.5" y="4" width="4" height="7" rx="0.5"/>
+          <line x1="11.5" y1="2.5" x2="11.5" y2="13.5" stroke-width="1.2"/><rect x="9.5" y="6" width="4" height="5" rx="0.5" fill="none" stroke-width="1.2"/>
+        </svg>
+      </button>
     </div>
     <div class="velky-graf" id="velky-graf"></div>
     <div class="suhrn" id="suhrn"></div>
@@ -856,17 +864,21 @@
     zobrazRozsah(rozsah);
   }
 
+  const sviecky = () => nastavenia.graf === "sviecky";
+
   async function zobrazRozsah(rozsah) {
     aktualnyRozsah = rozsah;
-    for (const b of document.querySelectorAll("#rozsahy button")) {
+    for (const b of document.querySelectorAll("#rozsahy button[data-r]")) {
       b.setAttribute("aria-pressed", b.dataset.r === rozsah);
     }
+    document.getElementById("typ-grafu").setAttribute("aria-pressed", sviecky());
     const miesto = document.getElementById("velky-graf");
     const suhrn = document.getElementById("suhrn");
     const skratka = otvorena;
     const u = udaje[skratka];
 
-    if (rozsah === "1d") {
+    // Deň ako čiara: stačia údaje, ktoré už máme. Sviečky potrebujú aj otvorenie/max/min.
+    if (rozsah === "1d" && !sviecky()) {
       nakresliVelkyGraf(u.graf, u.mena, "1d", u.vcera, u);
       return;
     }
@@ -874,10 +886,14 @@
     suhrn.innerHTML = "";
     try {
       const g = await ziskaj("graf=" + encodeURIComponent(skratka) + "&r=" + rozsah);
-      if (otvorena !== skratka) return;   // medzitým otvoril inú akciu
+      if (otvorena !== skratka || aktualnyRozsah !== rozsah) return;   // medzitým prepol inam
       if (g.chyba || !g.body || g.body.length < 2) throw new Error(g.chyba);
-      nakresliVelkyGraf(g.body, g.mena, rozsah, null);
+      if (rozsah === "1d") nakresliVelkyGraf(g.body, g.mena, "1d", u.vcera, u);
+      else nakresliVelkyGraf(g.body, g.mena, rozsah, null);
     } catch (e) {
+      if (otvorena !== skratka || aktualnyRozsah !== rozsah) return;
+      // starší Worker ešte nepozná sviečky pre deň – nakreslíme ich z toho, čo máme
+      if (rozsah === "1d") { nakresliVelkyGraf(u.graf, u.mena, "1d", u.vcera, u); return; }
       miesto.innerHTML = `<div class="nacitavam" style="height:${vyskaGrafu()}px">Graf sa nepodarilo načítať. Skús to o chvíľu znova.</div>`;
     }
   }
@@ -912,6 +928,12 @@
     return meradlo.measureText(text).width;
   }
 
+  // Zlúči niekoľko sviečok za sebou do jednej
+  function zluc(sk) {
+    return { t: sk[0].t, o: sk[0].o, c: sk[sk.length - 1].c,
+             h: Math.max(...sk.map(s => s.h)), l: Math.min(...sk.map(s => s.l)) };
+  }
+
   // den = údaje dnešného dňa (otvorenie/zatvorenie) – iba pri zobrazení „Deň“
   function nakresliVelkyGraf(body, mena, rozsah, vcera, den) {
     const miesto = document.getElementById("velky-graf");
@@ -929,20 +951,58 @@
     }
     const prepocet = (c) => vMene(c, mena).cena;
     const ceny = body.map(b => prepocet(b[1]));
+    // Sviečky: bod je [čas, záver, otvorenie, max, min]; keď otvorenie/max/min chýba
+    // (starší Worker), otvorenie = predchádzajúci záver
+    const sv = sviecky() ? body.map((b, i) => {
+      const c = ceny[i];
+      const o = b[2] != null ? prepocet(b[2]) : (i ? ceny[i - 1] : c);
+      return { t: b[0], o, c,
+               h: Math.max(b[3] != null ? prepocet(b[3]) : c, o, c),
+               l: Math.min(b[4] != null ? prepocet(b[4]) : c, o, c) };
+    }) : null;
     // Graf kreslíme presne na šírku okna, aby sa písmo neroztiahlo
     const S = Math.max(280, Math.round(miesto.clientWidth || 700));
     const V = vyskaGrafu();
     const t0 = body[0][0];
     const t1 = den ? Math.max(body[body.length - 1][0], den.zatvorenie) : body[body.length - 1][0];
     const zVcera = vcera !== null ? [prepocet(vcera)] : [];
-    const min = Math.min(...ceny, ...zVcera), max = Math.max(...ceny, ...zVcera);
+    const vsetkyCeny = sv ? sv.flatMap(s => [s.h, s.l]) : ceny;
+    const min = Math.min(...vsetkyCeny, ...zVcera), max = Math.max(...vsetkyCeny, ...zVcera);
     const ciar = V > 420 ? 6 : 3;   // na vysokom grafe viac cien na osi
     const cenyNaOsi = Array.from({ length: ciar + 1 }, (_, i) => min + (max - min) * i / ciar);
     // pravý okraj presne na šírku najdlhšej ceny na osi (6 px medzera + text + 4 px rezerva)
     const L = 8, H = 20, D = 26;   // okraje
     const R = Math.ceil(6 + Math.max(...cenyNaOsi.map(c => sirkaTextu(cislo(c), miesto))) + 4);
-    const x = (t) => L + (t - t0) / (t1 - t0 || 1) * (S - L - R);
+    const W = S - L - R;   // šírka kresliacej plochy
     const y = (c) => H + (max - c) / (max - min || 1) * (V - H - D);
+    // Sviečky pri 1T – 5R kreslíme tesne za sebou (bez prázdnych nocí a víkendov),
+    // deň podľa času (nech je vidieť, koľko zostáva do zatvorenia)
+    let sviec = null, x;
+    if (sv && !den) {
+      // zlúčime toľko sviečok, aby mala každá aspoň ~4 px
+      const k = Math.max(1, Math.ceil(sv.length * 4 / W));
+      sviec = [];
+      for (let i = 0; i < sv.length; i += k) sviec.push(zluc(sv.slice(i, i + k)));
+      const krok = W / sviec.length;
+      const index = new Map(sviec.map((s, i) => [s.t, i]));
+      x = (t) => index.has(t) ? L + (index.get(t) + 0.5) * krok : (t <= t0 ? L : S - R);
+      sviec.sirka = krok;
+    } else {
+      x = (t) => L + (t - t0) / (t1 - t0 || 1) * W;
+      if (sv) {
+        // deň: minútové sviečky zlúčime na 1, 2, 5, 10, 15, 30 alebo 60 minút
+        const pxNaMinutu = W / ((t1 - t0) / 60 || 1);
+        const minut = [1, 2, 5, 10, 15, 30, 60].find(m => m * pxNaMinutu >= 4) || 60;
+        const skupiny = new Map();
+        for (const s of sv) {
+          const kluc = Math.floor(s.t / (minut * 60)) * minut * 60;
+          if (!skupiny.has(kluc)) skupiny.set(kluc, []);
+          skupiny.get(kluc).push(s);
+        }
+        sviec = [...skupiny].map(([kluc, sk]) => ({ ...zluc(sk), stred: kluc + minut * 30 }));
+        sviec.sirka = minut * pxNaMinutu;
+      }
+    }
     const prva = ceny[0], posledna = ceny[ceny.length - 1];
     const farba = posledna >= (vcera !== null ? prepocet(vcera) : prva) ? "rast" : "pokles";
 
@@ -974,12 +1034,24 @@
       svg += `<line x1="${L}" x2="${S - R}" y1="${y(c)}" y2="${y(c)}" stroke="var(--okraj)" vector-effect="non-scaling-stroke"/>`;
       svg += `<text x="${S - R + 6}" y="${y(c) + 4}">${cislo(c)}</text>`;
     }
-    // plocha pod čiarou a samotná čiara
-    const body2 = body.map((b, i) => x(b[0]).toFixed(1) + "," + y(ceny[i]).toFixed(1));
-    const tPosledny = body[body.length - 1][0];
-    svg += `<polygon points="${x(t0)},${V - D} ${body2.join(" ")} ${x(tPosledny)},${V - D}" fill="var(--${farba})" opacity="0.10"/>`;
-    svg += `<polyline points="${body2.join(" ")}" fill="none" stroke="var(--${farba})" stroke-width="1.4" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>`;
-    svg += `<circle cx="${x(tPosledny)}" cy="${y(posledna)}" r="3.5" fill="var(--${farba})"/>`;
+    if (sviec) {
+      // sviečky: knôt od max po min, telo od otvorenia po záver (rast plné, pokles plné červené)
+      const sirka = Math.max(1, Math.min(14, sviec.sirka * 0.7));
+      for (const s of sviec) {
+        const xs = Math.min(Math.max(den ? x(s.stred) : x(s.t), L + sirka / 2), S - R - sirka / 2);
+        const f = s.c >= s.o ? "rast" : "pokles";
+        const hore = y(Math.max(s.o, s.c)), vyska = Math.max(1, Math.abs(y(s.o) - y(s.c)));
+        svg += `<line x1="${xs.toFixed(1)}" x2="${xs.toFixed(1)}" y1="${y(s.h).toFixed(1)}" y2="${y(s.l).toFixed(1)}" stroke="var(--${f})" stroke-width="1"/>`;
+        svg += `<rect x="${(xs - sirka / 2).toFixed(1)}" y="${hore.toFixed(1)}" width="${sirka.toFixed(1)}" height="${vyska.toFixed(1)}" fill="var(--${f})"/>`;
+      }
+    } else {
+      // plocha pod čiarou a samotná čiara
+      const body2 = body.map((b, i) => x(b[0]).toFixed(1) + "," + y(ceny[i]).toFixed(1));
+      const tPosledny = body[body.length - 1][0];
+      svg += `<polygon points="${x(t0)},${V - D} ${body2.join(" ")} ${x(tPosledny)},${V - D}" fill="var(--${farba})" opacity="0.10"/>`;
+      svg += `<polyline points="${body2.join(" ")}" fill="none" stroke="var(--${farba})" stroke-width="1.4" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>`;
+      svg += `<circle cx="${x(tPosledny)}" cy="${y(posledna)}" r="3.5" fill="var(--${farba})"/>`;
+    }
     // dátumy pod grafom
     const popis = (t) => rozsah === "1d" ? cas(t) : rozsah === "5d" ? datum(t) + " " + cas(t)
                        : datum(t, rozsah === "1y" || rozsah === "5y" || rozsah === "6mo");
@@ -1003,7 +1075,14 @@
 
   document.getElementById("rozsahy").addEventListener("click", (e) => {
     const b = e.target.closest("button");
-    if (b) zobrazRozsah(b.dataset.r);
+    if (!b) return;
+    if (b.id === "typ-grafu") {   // prepínač čiara / sviečky (pamätá si ho)
+      nastavenia.graf = sviecky() ? "ciara" : "sviecky";
+      uloz("ticker-nastavenia", nastavenia);
+      zobrazRozsah(aktualnyRozsah);
+      return;
+    }
+    zobrazRozsah(b.dataset.r);
   });
   // Okno zatvárame až pri „click“ (nie pri dotyku prsta) – inak by Chrome v mobile
   // poslal ťuknutie aj tlačidlu pod krížikom (prepínač svetlého/tmavého režimu)
