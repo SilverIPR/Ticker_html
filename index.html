@@ -648,6 +648,15 @@
       Na každom zariadení zadaj ten istý kód (alebo otvor skopírovaný odkaz) – zmeny sa prenesú do minúty.
       V cloude je iba zoznam skratiek, žiadne osobné údaje; kód sa ukladá len ako odtlačok. Nastavenia (mena, zobrazenie …) má každé zariadenie vlastné.</p>
 
+    <h3>iPhone a iPad</h3>
+    <ul>
+      <li>Všetko funguje v Safari aj v Chrome. <b>Pridanie na plochu:</b> v Safari ťukni na <b>Zdieľať</b>
+        (štvorček so šípkou hore) → <b>Pridať na plochu</b>. Tlačidlo 📲 na iPhone ukáže tento návod.</li>
+      <li><b>Ikona na ploche má vlastnú pamäť</b>, oddelenú od Safari, a Safari môže údaje stránky zmazať,
+        ak ju asi 7 dní neotvoríš. Zapni preto <b>☁️ Synchronizáciu</b> – zoznam sa nestratí a bude všade rovnaký.</li>
+      <li><b>Oznámenia</b> fungujú iba v ikone pridanej na plochu (iOS 16.4 a novší) a iba kým je aplikácia otvorená.</li>
+    </ul>
+
     <h3>Zdieľanie s inými</h3>
     <ul>
       <li>Stránku môžeš poslať komukoľvek – stačí odkaz <b>silveripr.github.io/Ticker_html</b>. Každý má
@@ -1186,7 +1195,22 @@
     ponukaInstalacie = e;
     tlacidloInstalacie.hidden = false;
   });
+  // iPhone / iPad: Apple stránkam inštaláciu nedovolí spustiť, ukážeme aspoň návod.
+  // (iPad sa v Safari hlási ako Mac, preto aj kontrola dotykov)
+  const jeIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+                (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const uzNaPloche = navigator.standalone === true || matchMedia("(display-mode: standalone)").matches;
+  if (jeIOS && !uzNaPloche) tlacidloInstalacie.hidden = false;
+
   tlacidloInstalacie.addEventListener("click", async () => {
+    if (jeIOS && !ponukaInstalacie) {
+      alert("Pridanie na plochu v iPhone:\n\n" +
+        "1. Otvor stránku v Safari.\n" +
+        "2. Ťukni na Zdieľať (štvorček so šípkou hore) dole alebo vedľa adresy.\n" +
+        "3. Vyber „Pridať na plochu“ a potvrď „Pridať“.\n\n" +
+        "Ikona na ploche má vlastnú pamäť – zoznam prenesieš cez ☁️ Synchronizácia.");
+      return;
+    }
     if (!ponukaInstalacie) return;
     ponukaInstalacie.prompt();
     await ponukaInstalacie.userChoice.catch(() => {});
