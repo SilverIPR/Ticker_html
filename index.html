@@ -626,7 +626,7 @@
     svg += `<line x1="0" x2="${S}" y1="${y(u.vcera)}" y2="${y(u.vcera)}" stroke="var(--tlmene)" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/>`;
     const ciara = body.map(b => x(b[0]).toFixed(1) + "," + y(b[1]).toFixed(1)).join(" ");
     const posledna = body[body.length - 1][1];
-    svg += `<polyline points="${ciara}" fill="none" stroke="var(--${posledna >= u.vcera ? "rast" : "pokles"})" stroke-width="1.8" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>`;
+    svg += `<polyline points="${ciara}" fill="none" stroke="var(--${posledna >= u.vcera ? "rast" : "pokles"})" stroke-width="1.3" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>`;
     // Nápisy PREMARKET / AFTERHOURS ako text nad grafom (v SVG by sa písmo roztiahlo)
     const napis = (od, po, text, skratka, trieda = "") => {
       const z = Math.max(x(od), 0) / S * 100, k = Math.min(x(po), S) / S * 100;
@@ -978,7 +978,7 @@
     const body2 = body.map((b, i) => x(b[0]).toFixed(1) + "," + y(ceny[i]).toFixed(1));
     const tPosledny = body[body.length - 1][0];
     svg += `<polygon points="${x(t0)},${V - D} ${body2.join(" ")} ${x(tPosledny)},${V - D}" fill="var(--${farba})" opacity="0.10"/>`;
-    svg += `<polyline points="${body2.join(" ")}" fill="none" stroke="var(--${farba})" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>`;
+    svg += `<polyline points="${body2.join(" ")}" fill="none" stroke="var(--${farba})" stroke-width="1.4" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>`;
     svg += `<circle cx="${x(tPosledny)}" cy="${y(posledna)}" r="3.5" fill="var(--${farba})"/>`;
     // dátumy pod grafom
     const popis = (t) => rozsah === "1d" ? cas(t) : rozsah === "5d" ? datum(t) + " " + cas(t)
