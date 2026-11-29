@@ -3,7 +3,7 @@
  * Ticker – prostredník medzi stránkou a Yahoo Finance.
  *
  * Stránka sa spýta:  yahoo.php?s=KO,MCD,TSLA      ceny dnes vrátane premarketu a afterhours
- *                    yahoo.php?graf=KO&r=1mo       graf so sviečkami (r = 1d, 5d, 1mo, 6mo, 1y, 5y)
+ *                    yahoo.php?graf=KO&r=1mo       graf so sviečkami (r = 1d, 5d, 1mo, 6mo, 1y, 5y, 10y, max)
  *                    yahoo.php?hladaj=coca         vyhľadanie firmy podľa názvu
  * Prehliadač nesmie čítať Yahoo priamo, preto to robí server.
  *
@@ -28,7 +28,8 @@ if (in_array($povod, POVOLENE_STRANKY, true)) {
 // rozsah grafu -> [interval, koľko sekúnd si odpoveď pamätať]
 const ROZSAHY = [
     '1d' => ['1m', 60], '5d' => ['15m', 300], '1mo' => ['1d', 1800], '6mo' => ['1d', 3600],
-    '1y' => ['1d', 3600], '5y' => ['1wk', 3600],
+    '1y' => ['1d', 3600], '5y' => ['1wk', 3600], '10y' => ['1wk', 3600],
+    'max' => ['1mo', 3600],   // celá história (range=max by dal iba štvrťroky)
 ];
 
 // --- Skratky z adresy -------------------------------------------------------
@@ -52,7 +53,8 @@ function stiahni_z_yahoo(string $skratka, string $rozsah = '1d', bool $ako_graf 
     $dnes = !$ako_graf;
     $interval = ROZSAHY[$rozsah][0];
     $adresa = 'https://query1.finance.yahoo.com/v8/finance/chart/' . rawurlencode($skratka)
-            . "?range=$rozsah&interval=$interval&includePrePost=" . ($rozsah === '1d' ? 'true' : 'false');
+            . '?' . ($rozsah === 'max' ? 'period1=0&period2=' . time() : "range=$rozsah")
+            . "&interval=$interval&includePrePost=" . ($rozsah === '1d' ? 'true' : 'false');
     $ch = curl_init($adresa);
     curl_setopt_array($ch, [
         CURLOPT_RETURNTRANSFER => true,

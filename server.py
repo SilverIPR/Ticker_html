@@ -2,7 +2,7 @@
 
 Robí to isté ako Cloudflare Worker (hosting/cloudflare-worker.js):
     yahoo.php?s=KO,MCD        ceny dnes vrátane premarketu a afterhours
-    yahoo.php?graf=KO&r=1mo   graf so sviečkami (r = 1d, 5d, 1mo, 6mo, 1y, 5y)
+    yahoo.php?graf=KO&r=1mo   graf so sviečkami (r = 1d, 5d, 1mo, 6mo, 1y, 5y, 10y, max)
     yahoo.php?hladaj=coca     vyhľadanie firmy podľa názvu
 
 Spustenie:  python server.py   potom otvor  http://localhost:8000/
@@ -23,14 +23,17 @@ MAX_SKRATIEK = 30
 SKRATKA = re.compile(r"[A-Z0-9.\-^=]{1,15}")
 # rozsah grafu -> (interval, koľko sekúnd si odpoveď pamätať)
 ROZSAHY = {"1d": ("1m", 60), "5d": ("15m", 300), "1mo": ("1d", 1800), "6mo": ("1d", 3600),
-           "1y": ("1d", 3600), "5y": ("1wk", 3600)}
+           "1y": ("1d", 3600), "5y": ("1wk", 3600), "10y": ("1wk", 3600),
+           "max": ("1mo", 3600)}  # max = celá história (range=max by dal iba štvrťroky)
 pamat = {}  # kľúč -> (čas, údaje)
 
 
 def yahoo(skratka, rozsah, interval, pre_post, ohlc=False):
     """ohlc=True: bod je [čas, záver, otvorenie, najvyššia, najnižšia], inak [čas, záver]."""
+    obdobie = (f"period1=0&period2={int(time.time())}" if rozsah == "max"
+               else f"range={rozsah}")
     adresa = ("https://query1.finance.yahoo.com/v8/finance/chart/"
-              f"{skratka}?range={rozsah}&interval={interval}"
+              f"{skratka}?{obdobie}&interval={interval}"
               f"&includePrePost={'true' if pre_post else 'false'}")
     poziadavka = urllib.request.Request(adresa, headers={"User-Agent": "Mozilla/5.0"})
     with urllib.request.urlopen(poziadavka, timeout=10) as odpoved:

@@ -1,7 +1,7 @@
 // Ticker – prostredník medzi stránkou a Yahoo Finance (Cloudflare Worker).
 //
 //   ?s=KO,MCD,TSLA        ceny dnes vrátane premarketu a afterhours
-//   ?graf=KO&r=1mo        graf so sviečkami (r = 1d, 5d, 1mo, 6mo, 1y, 5y)
+//   ?graf=KO&r=1mo        graf so sviečkami (r = 1d, 5d, 1mo, 6mo, 1y, 5y, 10y, max)
 //   ?hladaj=coca cola     vyhľadanie firmy podľa názvu
 //
 // Celý tento súbor skopíruj do editora na Cloudflare a klikni Nasadiť.
@@ -19,6 +19,8 @@ const ROZSAHY = {
   "6mo": ["1d", 3600],
   "1y": ["1d", 3600],
   "5y": ["1wk", 3600],
+  "10y": ["1wk", 3600],
+  "max": ["1mo", 3600],   // celá história (range=max by dal iba štvrťroky)
 };
 const SKRATKA = /^[A-Z0-9.\-^=]{1,15}$/;
 
@@ -27,8 +29,12 @@ const zaokruhli = (x) => Math.round(x * 10000) / 10000;
 // ohlc = true: bod je [čas, záver, otvorenie, najvyššia, najnižšia] (pre sviečkový graf),
 // inak iba [čas, záver]
 async function yahoo(skratka, rozsah, interval, prePost, pamat, ohlc = false) {
+  // „max“: od začiatku (period1=0) do teraz, zaokrúhlené na hodinu kvôli pamäti Cloudflare
+  const obdobie = rozsah === "max"
+    ? `period1=0&period2=${Math.ceil(Date.now() / 3600000) * 3600}`
+    : `range=${rozsah}`;
   const adresa = "https://query1.finance.yahoo.com/v8/finance/chart/" +
-    encodeURIComponent(skratka) + `?range=${rozsah}&interval=${interval}&includePrePost=${prePost}`;
+    encodeURIComponent(skratka) + `?${obdobie}&interval=${interval}&includePrePost=${prePost}`;
   const odpoved = await fetch(adresa, {
     headers: { "User-Agent": "Mozilla/5.0" },
     cf: { cacheTtl: pamat, cacheEverything: true },

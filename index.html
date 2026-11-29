@@ -360,6 +360,11 @@
       .karta svg { height: clamp(130px, calc((100svh - 120px) / 1.5 - 135px), 250px); }
     }
     .detail { padding: 12px 12px 14px; }
+    /* 8 období + prepínač sviečok sa musí zmestiť aj na úzky mobil */
+    .rozsahy { gap: 4px; }
+    .rozsahy button { padding: 6px 2px; font-size: 0.85rem; }
+    .rozsahy .typ-grafu { margin-left: 4px; padding: 6px 8px; }
+    .minuty button { padding: 3px 2px; font-size: 0.8rem; }
     /* detail na celý displej */
     dialog {
       width: 100%;
@@ -444,6 +449,8 @@
       <button type="button" data-r="6mo" title="6 mesiacov" aria-label="6 mesiacov">6M</button>
       <button type="button" data-r="1y" title="Rok" aria-label="Rok">1R</button>
       <button type="button" data-r="5y" title="5 rokov" aria-label="5 rokov">5R</button>
+      <button type="button" data-r="10y" title="10 rokov" aria-label="10 rokov">10R</button>
+      <button type="button" data-r="max" title="Celá história" aria-label="Celá história">Max</button>
       <button type="button" id="typ-grafu" class="typ-grafu" title="Sviečkový graf" aria-label="Sviečkový graf" aria-pressed="false">
         <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="currentColor" stroke="currentColor">
           <line x1="4.5" y1="1.5" x2="4.5" y2="14.5" stroke-width="1.2"/><rect x="2.5" y="4" width="4" height="7" rx="0.5"/>
@@ -1080,7 +1087,7 @@
     }
     // dátumy pod grafom
     const popis = (t) => rozsah === "1d" ? cas(t) : rozsah === "5d" ? datum(t) + " " + cas(t)
-                       : datum(t, rozsah === "1y" || rozsah === "5y" || rozsah === "6mo");
+                       : datum(t, rozsah !== "1mo");   // od 6M vyššie aj s rokom
     svg += `<text x="${L}" y="${V - 6}">${popis(t0)}</text>`;
     if (den) {
       if (den.otvorenie > t0) svg += `<text x="${x(den.otvorenie)}" y="${V - 6}" text-anchor="middle">${cas(den.otvorenie)}</text>`;
