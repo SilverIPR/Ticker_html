@@ -279,6 +279,25 @@
     font-size: 1.3rem;
     line-height: 36px;
   }
+  /* ---- Zobrazenie v riadkoch (bez grafov) ---- */
+  .mriezka.riadky { grid-template-columns: repeat(auto-fill, minmax(min(440px, 100%), 1fr)); gap: 8px; }
+  .karta.riadok {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto 5.6rem 32px;
+    align-items: center;
+    gap: 4px 12px;
+    padding: 8px 8px 8px 14px;
+  }
+  .r-nazov { display: flex; flex-direction: column; min-width: 0; }
+  .r-nazov .symbol { font-size: 1rem; }
+  .r-cena, .r-zmena { display: flex; flex-direction: column; align-items: flex-end; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .r-cena b { font-size: 1.1rem; font-weight: 600; }
+  .r-cena .mena { display: none; }   /* mena je zrejmá, šetríme miesto */
+  .r-cena small, .r-zmena small { font-size: 0.78rem; color: var(--tlmene); }
+  .r-zmena small.hore { color: var(--rast); }
+  .r-zmena small.dole { color: var(--pokles); }
+  .r-zmena .odznak { font-size: 0.85rem; padding: 3px 8px; min-width: 5.2rem; text-align: center; }
+  .karta.riadok .odober { position: static; width: 32px; height: 32px; line-height: 32px; font-size: 1.1rem; }
   .prazdne { color: var(--tlmene); text-align: center; padding: 48px 0; }
   footer { color: var(--tlmene); font-size: 0.8rem; text-align: center; padding: 8px 24px 24px; }
   footer a { color: inherit; }
@@ -410,7 +429,11 @@
         <option value="abeceda">podľa abecedy</option>
       </select>
     </label>
-    <span class="prepinac" role="group" aria-label="Mena">
+    <span class="prepinac" id="zobrazenie" role="group" aria-label="Zobrazenie">
+      <button type="button" data-zobrazenie="karty" aria-pressed="true" title="Karty s grafom">▦<span class="dlhe"> Karty</span></button>
+      <button type="button" data-zobrazenie="riadky" aria-pressed="false" title="Iba riadky bez grafov">☰<span class="dlhe"> Riadky</span></button>
+    </span>
+    <span class="prepinac" id="prepinac-meny" role="group" aria-label="Mena">
       <button type="button" data-mena="povodna" aria-pressed="true">USD</button>
       <button type="button" data-mena="EUR" aria-pressed="false">EUR</button>
     </span>
@@ -741,10 +764,42 @@
     }
   }
 
+  // Riadok bez grafu: skratka a názov | cena a PRE/AH | zmena | ×
+  function riadok(skratka) {
+    const u = udaje[skratka];
+    const s = bezpecne(skratka);
+    let obsah, trieda = "";
+    if (!u || u.chyba) {
+      obsah = `<div class="r-nazov"><span class="symbol">${s}</span>
+        <span class="nazov">${!u ? "Načítavam …" : "Túto skratku Yahoo nepozná."}</span></div>`;
+    } else {
+      const hlavna = vMene(u.cena, u.mena);
+      const celkom = zmenaOdVcera(u);
+      const prah = Number(nastavenia.prah);
+      if (prah > 0 && Math.abs(celkom) >= prah) trieda = celkom >= 0 ? " pozor-hore" : " pozor-dole";
+      let mimoCena = "", mimoZmena = "";
+      if (u.mimo) {
+        const m = vMene(u.mimo.cena, u.mena);
+        mimoCena = `<small><span class="stitok">${u.mimo.typ === "premarket" ? "PRE" : "AH"}</span> ${cislo(m.cena)}</small>`;
+        mimoZmena = `<small class="${smer(u.mimo.zmena)}">${percento(u.mimo.zmena)}</small>`;
+      }
+      obsah = `
+        <div class="r-nazov"><span class="symbol">${bezpecne(u.skratka)}</span><span class="nazov">${bezpecne(u.nazov)}</span></div>
+        <div class="r-cena"><b>${cislo(hlavna.cena)}</b><span class="mena"> ${hlavna.mena}</span>${mimoCena}</div>
+        <div class="r-zmena"><span class="odznak ${smer(u.zmena)}">${percento(u.zmena)}</span>${mimoZmena}</div>`;
+    }
+    return `<div class="karta riadok${trieda}" role="button" tabindex="0" data-skratka="${s}" aria-label="${s} – otvoriť graf">
+      ${obsah}
+      <button type="button" class="odober" data-skratka="${s}" title="Odobrať ${s}" aria-label="Odobrať ${s}">×</button>
+    </div>`;
+  }
+
   function nakresli() {
     const mriezka = document.getElementById("mriezka");
+    const riadky = nastavenia.zobrazenie === "riadky";
+    mriezka.classList.toggle("riadky", riadky);
     mriezka.innerHTML = zoznam.length
-      ? zoradenyZoznam().map(karta).join("")
+      ? zoradenyZoznam().map(riadky ? riadok : karta).join("")
       : '<p class="prazdne">Zatiaľ nesleduješ žiadnu akciu. Pridaj nejakú hore.</p>';
     ukazStavTrhu();
   }
@@ -1294,11 +1349,26 @@
   });
 
   function ukazMenu() {
-    for (const b of document.querySelectorAll(".prepinac button")) {
+    for (const b of document.querySelectorAll("#prepinac-meny button")) {
       b.setAttribute("aria-pressed", b.dataset.mena === nastavenia.mena);
     }
   }
-  document.querySelector(".prepinac").addEventListener("click", (e) => {
+
+  // Karty s grafom alebo iba riadky
+  function ukazZobrazenie() {
+    for (const b of document.querySelectorAll("#zobrazenie button")) {
+      b.setAttribute("aria-pressed", b.dataset.zobrazenie === (nastavenia.zobrazenie || "karty"));
+    }
+  }
+  document.getElementById("zobrazenie").addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    nastavenia.zobrazenie = b.dataset.zobrazenie;
+    ukazZobrazenie();
+    ulozNastavenia();
+  });
+
+  document.getElementById("prepinac-meny").addEventListener("click", (e) => {
     const b = e.target.closest("button");
     if (!b) return;
     nastavenia.mena = b.dataset.mena;
@@ -1327,6 +1397,7 @@
   // ---- Štart ----
   nastavTemu(document.documentElement.dataset.tema);
   ukazMenu();
+  ukazZobrazenie();
   ukazTlacidloOznameni();
   nakresli();
   obnov();
