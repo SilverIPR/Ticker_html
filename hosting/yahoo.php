@@ -49,7 +49,7 @@ if (!is_dir($priecinok_pamate)) {
 function stiahni_z_yahoo(string $skratka, string $rozsah = '1d'): array
 {
     $dnes = $rozsah === '1d';
-    $interval = $dnes ? '5m' : ROZSAHY[$rozsah][0];
+    $interval = $dnes ? '1m' : ROZSAHY[$rozsah][0];
     $adresa = 'https://query1.finance.yahoo.com/v8/finance/chart/' . rawurlencode($skratka)
             . "?range=$rozsah&interval=$interval&includePrePost=" . ($dnes ? 'true' : 'false');
     $ch = curl_init($adresa);

@@ -41,7 +41,7 @@ def yahoo(skratka, rozsah, interval, pre_post):
 
 
 def dnes(skratka):
-    meta, body = yahoo(skratka, "1d", "5m", True)
+    meta, body = yahoo(skratka, "1d", "1m", True)
     zaciatok = meta["currentTradingPeriod"]["regular"]["start"]
     koniec = meta["currentTradingPeriod"]["regular"]["end"]
     cena = meta["regularMarketPrice"]

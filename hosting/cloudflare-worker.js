@@ -42,7 +42,7 @@ async function yahoo(skratka, rozsah, interval, prePost, pamat) {
 }
 
 async function dnes(skratka) {
-  const { meta, body } = await yahoo(skratka, "1d", "5m", true, 60);
+  const { meta, body } = await yahoo(skratka, "1d", "1m", true, 60);
   const zaciatok = meta.currentTradingPeriod.regular.start;
   const koniec = meta.currentTradingPeriod.regular.end;
   const cena = meta.regularMarketPrice;
