@@ -325,6 +325,22 @@
   .prazdne { color: var(--tlmene); text-align: center; padding: 48px 0; }
   footer { color: var(--tlmene); font-size: 0.8rem; text-align: center; padding: 8px 24px 24px; }
   footer a { color: inherit; }
+  /* ---- Pomocník ---- */
+  .pomocnik { max-width: 760px; margin: 0 auto; text-align: left; font-size: 0.85rem; line-height: 1.5; }
+  .pomocnik summary {
+    cursor: pointer; text-align: center; padding: 8px 12px; border-radius: 8px;
+    background: var(--jemne); color: var(--text); font-weight: 600; list-style: none;
+  }
+  .pomocnik summary::-webkit-details-marker { display: none; }
+  .pomocnik[open] summary { margin-bottom: 4px; }
+  .pomocnik h3 { color: var(--text); font-size: 0.95rem; margin: 16px 0 4px; }
+  .pomocnik ul { margin: 0; padding-left: 20px; }
+  .pomocnik li { margin: 3px 0; }
+  .pomocnik p { margin: 4px 0; }
+  .pomocnik b { color: var(--text); font-weight: 600; }
+  .pomocnik table { border-collapse: collapse; margin: 2px 0 4px; }
+  .pomocnik td { padding: 2px 12px 2px 0; vertical-align: top; }
+  .pomocnik td:first-child { white-space: nowrap; }
 
   /* ---- Okno s detailom (dlhší graf) ---- */
   dialog {
@@ -508,8 +524,77 @@
 </dialog>
 
 <footer>
-  Ceny: Yahoo Finance. Graf na karte ukazuje dnešný deň po minútach, tmavší podklad = premarket a afterhours.
-  Ťuknutím na kartu otvoríš dlhší graf, ďalším ťuknutím ho zavrieš.
+  <details class="pomocnik">
+    <summary>❓ Pomocník – čo stránka ukazuje, ako a odkiaľ</summary>
+
+    <h3>Odkiaľ sú údaje</h3>
+    <ul>
+      <li><b>Yahoo Finance</b> – všetky ceny, grafy, vyhľadávanie aj prehľad trhu. Prehliadač nesmie čítať Yahoo priamo,
+        preto sa pýta cez vlastného <b>prostredníka (Cloudflare Worker)</b>, ktorý údaje z Yahoo prepošle.</li>
+      <li>Ceny sa <b>obnovujú každú minútu</b>. Yahoo ich zvyčajne posiela takmer v reálnom čase, niekedy však môžu meškať.</li>
+      <li>Kurz USD → EUR je tiež z Yahoo (EUR=X).</li>
+      <li>Stránka slúži na prehľad, <b>nie je to investičné odporúčanie</b>.</li>
+    </ul>
+
+    <h3>Kedy sa obchoduje (americké burzy, náš čas)</h3>
+    <table>
+      <tr><td><span class="stitok">Premarket</span></td><td>10:00 – 15:30</td><td>predobchodovanie, menší objem</td></tr>
+      <tr><td><b>Otvorené</b></td><td>15:30 – 22:00</td><td>bežné obchodovanie</td></tr>
+      <tr><td><span class="stitok">Afterhours</span></td><td>22:00 – 02:00</td><td>poobchodovanie, menší objem</td></tr>
+    </table>
+    <p>Pri prechode na letný čas v USA a u nás (nie v rovnaký týždeň) sa časy na pár dní posunú o hodinu. V niektoré sviatky burza nepracuje alebo zatvára skôr.</p>
+
+    <h3>Karta akcie</h3>
+    <ul>
+      <li><b>Veľká cena</b> – posledná cena z bežného obchodovania. <b>Percentá vedľa nej</b> – zmena oproti včerajšiemu záveru.</li>
+      <li><b>Premarket</b> – cena pred otvorením a zmena oproti včerajšiemu záveru.
+        <b>Afterhours</b> – cena po zatvorení a zmena oproti dnešnému záveru.</li>
+      <li><b>Graf dňa</b> – po minútach; tmavší podklad = premarket a afterhours, čiarkovaná čiara = včerajšia záverečná cena.
+        Zelený graf = cena je nad včerajším záverom, červený = pod ním.</li>
+      <li><b>Farebný rámček</b> – celková zmena od včera (vrátane premarketu/afterhours) prekročila hranicu z ponuky 🔔
+        (zelený pri raste, červený pri poklese).</li>
+      <li><b>▦ Karty / ☰ Riadky</b> – karty s grafom alebo kompaktné riadky bez grafov.</li>
+      <li><b>×</b> odoberie akciu, <b>ťuknutie na kartu</b> otvorí detail.</li>
+    </ul>
+
+    <h3>Detail (dlhší graf)</h3>
+    <table>
+      <tr><td><b>1D</b></td><td>dnešný deň od otvorenia vrátane afterhours, interval 1m / 2m / 5m / 15m podľa voľby</td></tr>
+      <tr><td><b>1T</b></td><td>týždeň, bod každých 15 minút</td></tr>
+      <tr><td><b>1M, 6M, 1R</b></td><td>bod za každý obchodný deň</td></tr>
+      <tr><td><b>5R, 10R</b></td><td>bod za každý týždeň</td></tr>
+      <tr><td><b>Max</b></td><td>celá dostupná história, bod za každý mesiac</td></tr>
+    </table>
+    <ul>
+      <li><b>Tlačidlo so sviečkami</b> prepína čiaru a <b>sviečkový graf</b>: telo sviečky = od otváracej po záverečnú cenu
+        úseku, knôty = najvyššia a najnižšia cena. Zelená = cena v úseku stúpla, červená = klesla.
+        Ak by boli sviečky príliš úzke, stránka niekoľko susedných zlúči do jednej.</li>
+      <li>Pod grafom je <b>zmena za obdobie</b>, najnižšia a najvyššia cena. Odkaz vedie na stránku akcie na Yahoo Finance.</li>
+      <li>Detail zavrieš ťuknutím kamkoľvek (okrem tlačidiel) alebo krížikom.</li>
+    </ul>
+
+    <h3>Pridávanie akcií</h3>
+    <ul>
+      <li>Do poľa hore napíš <b>skratku</b> (KO, AAPL, NASDAQ:TSLA) alebo <b>názov firmy</b> (coca cola) – stránka ponúkne nájdené firmy.</li>
+      <li><b>🌐 Prehľad trhu</b> pod zoznamom ukáže zoznamy od Yahoo: <b>Aktívne</b> (najviac zobchodovaných kusov),
+        <b>Rastú</b> a <b>Klesajú</b> (najväčšia zmena dnes; Yahoo do nich berie iba väčšie firmy).
+        <b>Objem</b> = cena × počet zobchodovaných akcií; čiara ukazuje pomer k najväčšiemu objemu v zozname.
+        <b>+</b> pridá akciu, ťuknutie na riadok ukáže jej graf.</li>
+    </ul>
+
+    <h3>Nastavenia</h3>
+    <ul>
+      <li><b>Zoradiť</b> – moje poradie, najväčší rast, pokles, pohyb alebo abeceda.</li>
+      <li><b>USD / EUR</b> – ceny v pôvodnej mene alebo prepočítané na eurá.</li>
+      <li><b>🔔 Upozorniť pri ±N %</b> – zvýrazní akciu a pošle oznámenie pri každom ďalšom násobku hranice
+        (pri ±3 %: 3, 6, 9 % …). Oznámenia chodia iba vtedy, keď je stránka otvorená.</li>
+      <li><b>📲</b> nainštaluje stránku ako aplikáciu na plochu, <b>🌙 / ☀️</b> prepína tmavý a svetlý režim.</li>
+    </ul>
+
+    <h3>Kde sa ukladá môj zoznam</h3>
+    <p>Iba v tomto prehliadači na tomto zariadení – nikam sa neodosiela. Na inom mobile či počítači máš vlastný zoznam.
+      Vymazanie údajov stránok v prehliadači zoznam zmaže.</p>
+  </details>
 </footer>
 
 <dialog id="okno" aria-labelledby="okno-nadpis">
