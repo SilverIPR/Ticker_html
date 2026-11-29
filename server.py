@@ -10,6 +10,7 @@ Spustenie:  python server.py   potom otvor  http://localhost:8000/
 Ukončenie:  Ctrl+C v termináli
 """
 
+import hashlib
 import json
 import re
 import time
@@ -156,7 +157,34 @@ def prehlad_trhu(druh):
     return {"druh": druh, "spolu": vysledok.get("total", len(akcie)), "akcie": akcie}
 
 
+KOD_SYNC = re.compile(r"[A-Za-z0-9_-]{8,64}")
+SUBOR_SYNC = Path(__file__).parent / "sync-data.json"   # iba na skúšanie, v Cloudflare je to KV
+
+
+def synchronizacia(kod, telo=None):
+    """GET (telo=None) prečíta zoznam uložený pod kódom, POST ho uloží."""
+    if not KOD_SYNC.fullmatch(kod):
+        return {"chyba": "zlý kód"}
+    kluc = "zoznam:" + hashlib.sha256(kod.encode()).hexdigest()
+    vsetky = json.loads(SUBOR_SYNC.read_text("utf-8")) if SUBOR_SYNC.exists() else {}
+    if telo is None:
+        return vsetky.get(kluc) or {"zoznam": None, "cas": 0}
+    try:
+        zoznam = json.loads(telo).get("zoznam")
+    except (ValueError, AttributeError):
+        return {"chyba": "zlé údaje"}
+    if (not isinstance(zoznam, list) or len(zoznam) > 100
+            or not all(isinstance(s, str) and SKRATKA.fullmatch(s) for s in zoznam)):
+        return {"chyba": "zlý zoznam"}
+    cas = int(time.time() * 1000)
+    vsetky[kluc] = {"zoznam": zoznam, "cas": cas}
+    SUBOR_SYNC.write_text(json.dumps(vsetky), "utf-8")
+    return {"ok": True, "cas": cas}
+
+
 def odpovedz(parametre):
+    if "sync" in parametre:
+        return synchronizacia(parametre["sync"][0])
     druh = parametre.get("trh", [""])[0]
     if druh:
         if druh not in PREHLADY:
@@ -191,6 +219,21 @@ class Obsluha(SimpleHTTPRequestHandler):
             self.wfile.write(telo)
         else:
             super().do_GET()
+
+    def do_POST(self):
+        adresa = urlparse(self.path)
+        parametre = parse_qs(adresa.query)
+        if not adresa.path.endswith("/yahoo.php") or "sync" not in parametre:
+            self.send_error(404)
+            return
+        dlzka = min(int(self.headers.get("Content-Length") or 0), 10000)
+        telo = self.rfile.read(dlzka).decode("utf-8", "replace")
+        vystup = json.dumps(synchronizacia(parametre["sync"][0], telo)).encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(vystup)))
+        self.end_headers()
+        self.wfile.write(vystup)
 
     def log_message(self, *args):
         pass  # nevypisovať každú požiadavku

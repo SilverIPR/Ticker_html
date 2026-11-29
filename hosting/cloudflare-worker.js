@@ -4,8 +4,10 @@
 //   ?graf=KO&r=1mo        graf so sviečkami (r = 1d, 5d, 1mo, 6mo, 1y, 5y, 10y, max)
 //   ?hladaj=coca cola     vyhľadanie firmy podľa názvu
 //   ?trh=aktivne          prehľad trhu (aktivne, rast, pokles) – 100 akcií s cenami
+//   ?sync=KOD             zoznam uložený pod kódom (GET prečíta, POST uloží)
 //
-// Celý tento súbor skopíruj do editora na Cloudflare a klikni Nasadiť.
+// Celý tento súbor skopíruj do editora na Cloudflare (Ctrl+A, Ctrl+C) a klikni Nasadiť.
+// Synchronizácia potrebuje úložisko KV prepojené s Workerom pod menom ZOZNAMY.
 
 const MAX_SKRATIEK = 30;
 const POVOLENE_STRANKY = [   // odkiaľ sa stránka môže pýtať
@@ -154,7 +156,34 @@ async function prehladTrhu(druh) {
   return { druh, spolu: vysledok.total ?? akcie.length, akcie };
 }
 
-async function odpovedz(adresa) {
+// Synchronizácia zoznamu medzi zariadeniami – úložisko Cloudflare KV prepojené ako ZOZNAMY.
+// Zoznam sa ukladá pod odtlačkom (SHA-256) kódu, samotný kód sa nikde neukladá.
+const KOD_SYNC = /^[A-Za-z0-9_-]{8,64}$/;
+async function klucSync(kod) {
+  const odtlacok = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(kod));
+  return "zoznam:" + [...new Uint8Array(odtlacok)].map(b => b.toString(16).padStart(2, "0")).join("");
+}
+async function synchronizacia(request, env, kod) {
+  if (!env.ZOZNAMY) return { chyba: "úložisko ZOZNAMY nie je prepojené s Workerom" };
+  if (!KOD_SYNC.test(kod)) return { chyba: "zlý kód" };
+  const kluc = await klucSync(kod);
+  if (request.method === "POST") {
+    let data;
+    try { data = JSON.parse(await request.text()); } catch (e) { return { chyba: "zlé údaje" }; }
+    const zoznam = Array.isArray(data?.zoznam) ? data.zoznam : null;
+    if (!zoznam || zoznam.length > 100 || !zoznam.every(s => typeof s === "string" && SKRATKA.test(s))) {
+      return { chyba: "zlý zoznam" };
+    }
+    const cas = Date.now();   // verzia = čas uloženia podľa servera (hodiny zariadení sa nepoužívajú)
+    await env.ZOZNAMY.put(kluc, JSON.stringify({ zoznam, cas }));
+    return { ok: true, cas };
+  }
+  return (await env.ZOZNAMY.get(kluc, "json")) || { zoznam: null, cas: 0 };
+}
+
+async function odpovedz(adresa, request, env) {
+  const kod = adresa.searchParams.get("sync");
+  if (kod !== null) return synchronizacia(request, env, kod).catch(e => ({ chyba: String(e.message || e) }));
   const druh = adresa.searchParams.get("trh");
   if (druh) {
     if (!PREHLADY[druh]) return { chyba: "zlá požiadavka" };
@@ -177,8 +206,7 @@ async function odpovedz(adresa) {
 }
 
 export default {
-  async fetch(request) {
-    const vystup = await odpovedz(new URL(request.url));
+  async fetch(request, env) {
     const hlavicky = {
       "Content-Type": "application/json; charset=utf-8",
       "Cache-Control": "no-store",
@@ -186,8 +214,11 @@ export default {
     const povod = request.headers.get("Origin");
     if (POVOLENE_STRANKY.includes(povod)) {
       hlavicky["Access-Control-Allow-Origin"] = povod;
+      hlavicky["Access-Control-Allow-Methods"] = "GET, POST";
       hlavicky["Vary"] = "Origin";
     }
+    if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: hlavicky });
+    const vystup = await odpovedz(new URL(request.url), request, env);
     return new Response(JSON.stringify(vystup), { headers: hlavicky });
   },
 };

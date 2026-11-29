@@ -23,7 +23,12 @@ header('Cache-Control: no-store');
 $povod = $_SERVER['HTTP_ORIGIN'] ?? '';
 if (in_array($povod, POVOLENE_STRANKY, true)) {
     header('Access-Control-Allow-Origin: ' . $povod);
+    header('Access-Control-Allow-Methods: GET, POST');
     header('Vary: Origin');
+}
+if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
+    http_response_code(204);
+    exit;
 }
 
 // rozsah grafu -> [interval, koľko sekúnd si odpoveď pamätať]
@@ -150,6 +155,34 @@ if ($hladaj !== '') {
         if (count($vysledky) === 6) break;
     }
     echo json_encode($vysledky);
+    exit;
+}
+
+// --- Synchronizácia zoznamu (GET prečíta, POST uloží) ------------------------
+if (isset($_GET['sync'])) {
+    $kod = (string) $_GET['sync'];
+    if (!preg_match('/^[A-Za-z0-9_-]{8,64}$/', $kod)) {
+        echo json_encode(['chyba' => 'zlý kód']);
+        exit;
+    }
+    $subor = $priecinok_pamate . '/sync_' . hash('sha256', $kod) . '.json';
+    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+        $data = json_decode((string) file_get_contents('php://input', false, null, 0, 10000), true);
+        $zoznam = $data['zoznam'] ?? null;
+        $dobre = is_array($zoznam) && count($zoznam) <= 100;
+        foreach ((array) $zoznam as $s) {
+            $dobre = $dobre && is_string($s) && preg_match('/^[A-Z0-9.\-^=]{1,15}$/', $s);
+        }
+        if (!$dobre) {
+            echo json_encode(['chyba' => 'zlý zoznam']);
+            exit;
+        }
+        $cas = (int) round(microtime(true) * 1000);
+        file_put_contents($subor, json_encode(['zoznam' => array_values($zoznam), 'cas' => $cas]));
+        echo json_encode(['ok' => true, 'cas' => $cas]);
+        exit;
+    }
+    echo is_file($subor) ? file_get_contents($subor) : json_encode(['zoznam' => null, 'cas' => 0]);
     exit;
 }
 

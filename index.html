@@ -299,14 +299,26 @@
   .r-zmena .odznak { font-size: 0.85rem; padding: 3px 8px; min-width: 5.2rem; text-align: center; }
   .karta.riadok .odober { position: static; width: 32px; height: 32px; line-height: 32px; font-size: 1.1rem; }
   /* ---- Prehľad trhu ---- */
+  .pod-zoznamom { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 16px; }
   .otvor-trh {
-    display: block;
-    margin: 16px auto 0;
     padding: 10px 18px;
     background: var(--jemne);
     color: var(--text);
     font-size: 0.9rem;
   }
+  /* ---- Synchronizácia ---- */
+  .sync-detail p { margin: 0; line-height: 1.45; font-size: 0.9rem; }
+  .sync-detail #sync-vypnuta, .sync-detail #sync-zapnuta { display: flex; flex-direction: column; gap: 8px; }
+  .sync-detail [hidden] { display: none !important; }
+  .sync-popis { color: var(--tlmene); font-size: 0.85rem; }
+  .sync-riadok { display: flex; flex-wrap: wrap; gap: 8px; }
+  .sync-riadok input { flex: 1; min-width: 0; font-family: ui-monospace, monospace; }
+  .sync-detail .hlavne { background: var(--akcent); color: white; padding: 9px 16px; }
+  .sync-detail .vedlajsie { background: var(--jemne); color: var(--text); padding: 8px 12px; }
+  .sync-pozn { color: var(--tlmene); font-size: 0.8rem !important; }
+  .sync-kod { font-family: ui-monospace, monospace; font-size: 1.05rem; user-select: all; }
+  .sync-stav { color: var(--tlmene); font-size: 0.85rem !important; }
+  .sync-stav.chyba { color: var(--pokles); }
   .trh-detail #trh-zalozky { position: sticky; top: 0; z-index: 1; background: var(--karta); padding: 4px 0; }
   .trh-info { color: var(--tlmene); font-size: 0.8rem; }
   .trh-poradie { display: flex; align-items: center; gap: 8px; color: var(--tlmene); font-size: 0.85rem; }
@@ -498,8 +510,45 @@
 
 <main>
   <div class="mriezka" id="mriezka"></div>
-  <button type="button" class="otvor-trh" id="otvor-trh">🌐 Prehľad trhu – objav ďalšie akcie</button>
+  <div class="pod-zoznamom">
+    <button type="button" class="otvor-trh" id="otvor-trh">🌐 Prehľad trhu – objav ďalšie akcie</button>
+    <button type="button" class="otvor-trh" id="otvor-sync">☁️ <span id="sync-tlacidlo">Synchronizácia</span></button>
+  </div>
 </main>
+
+<dialog id="sync-okno" aria-labelledby="sync-nadpis">
+  <div class="detail sync-detail">
+    <button type="button" class="odober zavriet" id="sync-zavriet" aria-label="Zavrieť">×</button>
+    <div class="hlavicka"><span class="symbol" id="sync-nadpis">☁️ Synchronizácia zoznamu</span></div>
+    <p>Tvoj zoznam akcií sa uloží v cloude (Cloudflare) pod <b>kódom</b>, ktorý si zvolíš.
+      Na každom mobile či počítači zadaj ten istý kód – pridanie alebo odobratie akcie sa potom prenesie všade (do minúty).</p>
+
+    <div id="sync-vypnuta">
+      <label class="sync-popis" for="sync-kod">Kód – aspoň 8 znakov (písmená bez diakritiky, číslice, - a _)</label>
+      <div class="sync-riadok">
+        <input id="sync-kod" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="napr. k7mq-x2ph-9tcw-rb4n">
+        <button type="button" class="vedlajsie" id="sync-novy" title="Vymyslieť náhodný kód">🎲 Nový</button>
+      </div>
+      <button type="button" class="hlavne" id="sync-zapni">Zapnúť synchronizáciu</button>
+      <p class="sync-pozn">Ak už kód používaš na inom zariadení, zadaj ten istý – zoznamy sa spoja, nič sa nestratí.
+        Kód si ulož: kto ho pozná, vidí a môže meniť tvoj zoznam.</p>
+    </div>
+
+    <div id="sync-zapnuta" hidden>
+      <p>Tvoj kód: <b class="sync-kod" id="sync-moj-kod"></b></p>
+      <div class="sync-riadok">
+        <button type="button" class="hlavne" id="sync-kopiruj">📋 Kopírovať odkaz pre iné zariadenie</button>
+      </div>
+      <p class="sync-pozn">Odkaz otvor na druhom zariadení (napr. pošli si ho e-mailom) – kód sa vyplní sám.</p>
+      <div class="sync-riadok">
+        <button type="button" class="vedlajsie" id="sync-teraz">🔄 Synchronizovať teraz</button>
+        <button type="button" class="vedlajsie" id="sync-vypni">Vypnúť na tomto zariadení</button>
+      </div>
+    </div>
+
+    <p class="sync-stav" id="sync-stav" role="status"></p>
+  </div>
+</dialog>
 
 <dialog id="trh-okno" aria-labelledby="trh-nadpis">
   <div class="detail trh-detail">
@@ -592,8 +641,11 @@
     </ul>
 
     <h3>Kde sa ukladá môj zoznam</h3>
-    <p>Iba v tomto prehliadači na tomto zariadení – nikam sa neodosiela. Na inom mobile či počítači máš vlastný zoznam.
-      Vymazanie údajov stránok v prehliadači zoznam zmaže.</p>
+    <p>Bez synchronizácie iba v tomto prehliadači na tomto zariadení – na inom mobile či počítači máš vlastný zoznam
+      a vymazanie údajov stránok v prehliadači ho zmaže.</p>
+    <p><b>☁️ Synchronizácia</b> (tlačidlo pod zoznamom) uloží zoznam aj v cloude (Cloudflare) pod kódom, ktorý si zvolíš.
+      Na každom zariadení zadaj ten istý kód (alebo otvor skopírovaný odkaz) – zmeny sa prenesú do minúty.
+      V cloude je iba zoznam skratiek, žiadne osobné údaje; kód sa ukladá len ako odtlačok. Nastavenia (mena, zobrazenie …) má každé zariadenie vlastné.</p>
   </details>
 </footer>
 
@@ -680,7 +732,9 @@
   }
 
   let ukladanieFunguje = true;
-  function ulozZoznam() {
+  // zmena = true: zmenil ho používateľ (pri zapnutej synchronizácii sa odošle do cloudu)
+  function ulozZoznam(zmena = true) {
+    if (zmena) oznacZmenu();
     try {
       localStorage.setItem("ticker-yahoo-zoznam", JSON.stringify(zoznam));
       ukladanieFunguje = localStorage.getItem("ticker-yahoo-zoznam") === JSON.stringify(zoznam);
@@ -697,12 +751,95 @@
     const zaloha = await zalohaCitaj();
     if (Array.isArray(zaloha) && JSON.stringify(zaloha) !== vLocalStorage) {
       zoznam = zaloha;
-      ulozZoznam();
+      ulozZoznam(false);
       nakresli();
       obnov();
     } else if (!Array.isArray(zaloha) && vLocalStorage) {
       zalohaZapis(zoznam.slice());   // prvé spustenie novej verzie – vytvoríme zálohu
     }
+  }
+
+  // ---- Synchronizácia zoznamu cez Cloudflare ----
+  // Na všetkých zariadeniach rovnaký kód. Zmena sa hneď odošle (POST), ostatné zariadenia
+  // si každú minútu overia, či je v cloude novšia verzia (verzia = čas uloženia na serveri).
+  const KOD_SYNC = /^[A-Za-z0-9_-]{8,64}$/;
+  var sync = Object.assign({ kod: "", verzia: 0, neodoslane: false, posledna: 0, chyba: "" },
+                           nacitaj("ticker-sync", {}));
+  var syncBezi = null;
+  const ulozSync = () => uloz("ticker-sync", sync);
+  // Starší Worker synchronizáciu nepozná a vráti niečo iné – nesmieme si myslieť, že je uložené
+  function overOdpovedSync(v, poUlozeni) {
+    if (v && v.chyba) throw new Error(v.chyba);
+    if (!v || typeof v.cas !== "number" || (poUlozeni && v.ok !== true) || (!poUlozeni && !("zoznam" in v))) {
+      throw new Error("Worker ešte nepozná synchronizáciu – nasaď jeho novú verziu v Cloudflare");
+    }
+    return v;
+  }
+
+  function oznacZmenu() {
+    if (!sync.kod) return;
+    sync.neodoslane = true;
+    ulozSync();
+    synchronizuj();
+  }
+
+  function synchronizuj() {
+    if (!sync.kod) return Promise.resolve();
+    if (syncBezi) return syncBezi;   // naraz beží iba jedna
+    syncBezi = (async () => {
+      try {
+        if (sync.neodoslane) {
+          const odoslany = zoznam.slice();
+          const odpoved = await fetch(ADRESA_DAT + "?sync=" + encodeURIComponent(sync.kod), {
+            method: "POST",
+            body: JSON.stringify({ zoznam: odoslany }),   // text/plain – prehliadač sa nemusí pýtať vopred
+          });
+          const v = overOdpovedSync(await odpoved.json(), true);
+          sync.verzia = v.cas;
+          if (JSON.stringify(zoznam) === JSON.stringify(odoslany)) sync.neodoslane = false;
+        } else {
+          const v = overOdpovedSync(await ziskaj("sync=" + encodeURIComponent(sync.kod)), false);
+          if (Array.isArray(v.zoznam) && v.cas > sync.verzia) {
+            sync.verzia = v.cas;
+            if (JSON.stringify(v.zoznam) !== JSON.stringify(zoznam)) {
+              zoznam = v.zoznam;   // na inom zariadení niečo pridal alebo odobral
+              ulozZoznam(false);
+              nakresli();
+              obnov();
+            }
+          }
+        }
+        sync.posledna = Date.now();
+        sync.chyba = "";
+      } catch (e) {
+        sync.chyba = String(e.message || e);
+      } finally {
+        ulozSync();
+        syncBezi = null;
+        ukazStavSync();
+      }
+      // počas odosielania pribudla ďalšia zmena → odošleme aj ju
+      if (sync.neodoslane && !sync.chyba) synchronizuj();
+    })();
+    return syncBezi;
+  }
+
+  // Zapnutie: zoznam z cloudu a z tohto zariadenia sa spoja, nič sa nestratí.
+  // Nezmenený začiatočný zoznam (KO, MCD …) sa nepridáva.
+  async function zapniSync(kod) {
+    const v = overOdpovedSync(await ziskaj("sync=" + encodeURIComponent(kod)), false);
+    const zCloudu = Array.isArray(v.zoznam) ? v.zoznam : [];
+    const zaciatocny = JSON.stringify(zoznam) === JSON.stringify(ZACIATOCNY_ZOZNAM);
+    const tunajsie = zCloudu.length && zaciatocny ? [] : zoznam;
+    const pribudlo = tunajsie.filter(s => !zCloudu.includes(s));
+    zoznam = [...zCloudu, ...pribudlo];
+    ulozZoznam(false);
+    sync = { kod, verzia: v.cas || 0, neodoslane: true, posledna: 0, chyba: "" };
+    ulozSync();
+    nakresli();
+    obnov();
+    await synchronizuj();
+    return { vCloude: zCloudu.length, pribudlo: pribudlo.length };
   }
   let nastavenia = Object.assign({ zoradenie: "moje", mena: "povodna", prah: 3 },
                                  nacitaj("ticker-nastavenia", {}));
@@ -1637,6 +1774,95 @@
     otvorDetail(skratka);
   });
 
+  // ---- Okno synchronizácie ----
+  const syncOkno = document.getElementById("sync-okno");
+  const syncPole = document.getElementById("sync-kod");
+  const syncStav = document.getElementById("sync-stav");
+  const casText = (ms) => new Date(ms).toLocaleTimeString("sk-SK", { hour: "2-digit", minute: "2-digit" });
+
+  function ukazStavSync(sprava) {
+    const zapnuta = !!sync.kod;
+    document.getElementById("sync-tlacidlo").textContent =
+      zapnuta ? (sync.chyba ? "Synchronizácia ⚠️" : "Synchronizované ✓") : "Synchronizácia";
+    document.getElementById("sync-vypnuta").hidden = zapnuta;
+    document.getElementById("sync-zapnuta").hidden = !zapnuta;
+    document.getElementById("sync-moj-kod").textContent = sync.kod;
+    syncStav.classList.toggle("chyba", !!sync.chyba && zapnuta);
+    syncStav.textContent = sprava ?? (!zapnuta ? "" :
+      sync.chyba ? "Posledná synchronizácia zlyhala: " + sync.chyba :
+      sync.neodoslane ? "Odosielam zmeny …" :
+      sync.posledna ? "Synchronizované o " + casText(sync.posledna) + `. V zozname je ${zoznam.length} akcií.` : "");
+  }
+
+  function novyKod() {
+    const znaky = "abcdefghjkmnpqrstuvwxyz23456789";   // bez 0/o, 1/l/i – ľahko sa prepíše
+    const nahodne = crypto.getRandomValues(new Uint8Array(16));
+    return [...nahodne].map(b => znaky[b % znaky.length]).join("").match(/.{4}/g).join("-");
+  }
+
+  document.getElementById("otvor-sync").addEventListener("click", () => {
+    ukazStavSync();
+    syncOkno.showModal();
+  });
+  document.getElementById("sync-zavriet").addEventListener("click", () => syncOkno.close());
+  syncOkno.addEventListener("click", (e) => { if (e.target === syncOkno) syncOkno.close(); });
+  document.getElementById("sync-novy").addEventListener("click", () => { syncPole.value = novyKod(); });
+
+  document.getElementById("sync-zapni").addEventListener("click", async (e) => {
+    const kod = syncPole.value.trim();
+    if (!KOD_SYNC.test(kod)) {
+      ukazStavSync("Kód musí mať 8 až 64 znakov: písmená bez diakritiky, číslice, pomlčka alebo podčiarkovník.");
+      return;
+    }
+    e.target.disabled = true;
+    ukazStavSync("Pripájam …");
+    try {
+      const { vCloude, pribudlo } = await zapniSync(kod);
+      ukazStavSync(vCloude
+        ? `Zapnuté. Z cloudu som načítal ${vCloude} akcií` + (pribudlo ? `, z tohto zariadenia som pridal ${pribudlo}.` : ".")
+        : `Zapnuté. Tvoj zoznam (${zoznam.length} akcií) je uložený v cloude – zadaj ten istý kód na ďalšom zariadení.`);
+    } catch (chyba) {
+      ukazStavSync("Nepodarilo sa pripojiť: " + (chyba.message || chyba));
+    } finally {
+      e.target.disabled = false;
+    }
+  });
+
+  document.getElementById("sync-kopiruj").addEventListener("click", async () => {
+    const odkaz = location.origin + location.pathname + "?sync=" + encodeURIComponent(sync.kod);
+    try {
+      await navigator.clipboard.writeText(odkaz);
+      ukazStavSync("Odkaz je skopírovaný: " + odkaz);
+    } catch (e) {
+      ukazStavSync("Skopíruj si tento odkaz: " + odkaz);
+    }
+  });
+  document.getElementById("sync-teraz").addEventListener("click", async () => {
+    ukazStavSync("Synchronizujem …");
+    await synchronizuj();
+  });
+  document.getElementById("sync-vypni").addEventListener("click", () => {
+    sync = { kod: "", verzia: 0, neodoslane: false, posledna: 0, chyba: "" };
+    ulozSync();
+    ukazStavSync("Vypnuté. Zoznam ostal na tomto zariadení aj v cloude – kódom ho môžeš znova pripojiť.");
+  });
+
+  // Odkaz z iného zariadenia (?sync=KOD): vyplníme kód a otvoríme okno, zapne sa až po potvrdení
+  (() => {
+    const parametre = new URLSearchParams(location.search);
+    const kod = parametre.get("sync");
+    if (kod === null) return;
+    parametre.delete("sync");
+    const zvysok = parametre.toString();
+    history.replaceState(null, "", location.pathname + (zvysok ? "?" + zvysok : "") + location.hash);
+    if (sync.kod === kod) return;   // už je zapnutá s týmto kódom
+    syncPole.value = kod;
+    sync.kod
+      ? ukazStavSync("Toto zariadenie už má iný kód. Ak chceš prejsť na nový, najprv synchronizáciu vypni.")
+      : ukazStavSync("Kód z odkazu je vyplnený – potvrď tlačidlom Zapnúť synchronizáciu.");
+    syncOkno.showModal();
+  })();
+
   // ---- Svetlý / tmavý režim ----
   function nastavTemu(tema) {
     document.documentElement.dataset.tema = tema;
@@ -1664,6 +1890,11 @@
   obnov();
   obnovZoZalohy();
   setInterval(obnov, OBNOVIT_KAZDYCH_MS);
+  // synchronizácia: hneď, potom každú minútu a vždy po návrate do aplikácie
+  ukazStavSync();
+  synchronizuj();
+  setInterval(synchronizuj, OBNOVIT_KAZDYCH_MS);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) synchronizuj(); });
 </script>
 </body>
 </html>
