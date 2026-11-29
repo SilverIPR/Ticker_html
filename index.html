@@ -905,6 +905,13 @@
     return Math.round(Math.max(220, Math.min(window.innerHeight - 255, 520)));
   }
 
+  // Šírka textu v px (písmo 11 px ako popisy v grafe) – na výpočet pravého okraja
+  const meradlo = document.createElement("canvas").getContext("2d");
+  function sirkaTextu(text, prvok) {
+    meradlo.font = "11px " + getComputedStyle(prvok).fontFamily;
+    return meradlo.measureText(text).width;
+  }
+
   // den = údaje dnešného dňa (otvorenie/zatvorenie) – iba pri zobrazení „Deň“
   function nakresliVelkyGraf(body, mena, rozsah, vcera, den) {
     const miesto = document.getElementById("velky-graf");
@@ -919,11 +926,15 @@
     // Graf kreslíme presne na šírku okna, aby sa písmo neroztiahlo
     const S = Math.max(280, Math.round(miesto.clientWidth || 700));
     const V = vyskaGrafu();
-    const L = 8, R = 62, H = 20, D = 26;   // okraje
     const t0 = body[0][0];
     const t1 = den ? Math.max(body[body.length - 1][0], den.zatvorenie) : body[body.length - 1][0];
     const zVcera = vcera !== null ? [prepocet(vcera)] : [];
     const min = Math.min(...ceny, ...zVcera), max = Math.max(...ceny, ...zVcera);
+    const ciar = V > 420 ? 6 : 3;   // na vysokom grafe viac cien na osi
+    const cenyNaOsi = Array.from({ length: ciar + 1 }, (_, i) => min + (max - min) * i / ciar);
+    // pravý okraj presne na šírku najdlhšej ceny na osi (6 px medzera + text + 4 px rezerva)
+    const L = 8, H = 20, D = 26;   // okraje
+    const R = Math.ceil(6 + Math.max(...cenyNaOsi.map(c => sirkaTextu(cislo(c), miesto))) + 4);
     const x = (t) => L + (t - t0) / (t1 - t0 || 1) * (S - L - R);
     const y = (c) => H + (max - c) / (max - min || 1) * (V - H - D);
     const prva = ceny[0], posledna = ceny[ceny.length - 1];
@@ -953,9 +964,7 @@
       svg += `<text x="${L + 4}" y="${yv < 34 ? yv + 13 : yv - 5}">včera ${cislo(prepocet(vcera))}</text>`;
     }
     // vodorovné čiary mriežky s cenami
-    const ciar = V > 420 ? 6 : 3;   // na vysokom grafe viac cien na osi
-    for (let i = 0; i <= ciar; i++) {
-      const c = min + (max - min) * i / ciar;
+    for (const c of cenyNaOsi) {
       svg += `<line x1="${L}" x2="${S - R}" y1="${y(c)}" y2="${y(c)}" stroke="var(--okraj)" vector-effect="non-scaling-stroke"/>`;
       svg += `<text x="${S - R + 6}" y="${y(c) + 4}">${cislo(c)}</text>`;
     }
