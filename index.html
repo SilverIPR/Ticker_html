@@ -916,6 +916,12 @@
   function nakresliVelkyGraf(body, mena, rozsah, vcera, den) {
     const miesto = document.getElementById("velky-graf");
     const suhrn = document.getElementById("suhrn");
+    // Deň: iba OTVORENÉ a AFTERHOURS (bez premarketu).
+    // Kým burza ešte neotvorila, necháme premarket – inak by graf bol prázdny.
+    if (den && body) {
+      const odOtvorenia = body.filter(b => b[0] >= den.otvorenie);
+      if (odOtvorenia.length >= 2) body = odOtvorenia;
+    }
     if (!body || body.length < 2) {
       miesto.innerHTML = `<div class="nacitavam" style="height:${vyskaGrafu()}px">Na tento deň zatiaľ nie sú údaje.</div>`;
       suhrn.innerHTML = "";
