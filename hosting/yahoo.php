@@ -5,6 +5,7 @@
  * Stránka sa spýta:  yahoo.php?s=KO,MCD,TSLA      ceny dnes vrátane premarketu a afterhours
  *                    yahoo.php?graf=KO&r=1mo       graf so sviečkami (r = 1d, 5d, 1mo, 6mo, 1y, 5y, 10y, max)
  *                    yahoo.php?hladaj=coca         vyhľadanie firmy podľa názvu
+ *                    yahoo.php?trh=aktivne         prehľad trhu (aktivne, rast, pokles)
  * Prehliadač nesmie čítať Yahoo priamo, preto to robí server.
  *
  * Robí to isté ako server.py – ten slúži iba na skúšanie na počítači.
@@ -149,6 +150,53 @@ if ($hladaj !== '') {
         if (count($vysledky) === 6) break;
     }
     echo json_encode($vysledky);
+    exit;
+}
+
+// --- Prehľad trhu (najaktívnejšie, najviac rastú, najviac klesajú) ----------
+$prehlady = ['aktivne' => 'most_actives', 'rast' => 'day_gainers', 'pokles' => 'day_losers'];
+$druh = $_GET['trh'] ?? '';
+if ($druh !== '') {
+    if (!isset($prehlady[$druh])) {
+        echo json_encode(['chyba' => 'zlá požiadavka']);
+        exit;
+    }
+    $subor = $priecinok_pamate . "/trh_$druh.json";
+    if (is_file($subor) && time() - filemtime($subor) < 120) {
+        echo file_get_contents($subor);
+        exit;
+    }
+    $ch = curl_init('https://query1.finance.yahoo.com/v1/finance/screener/predefined/saved?scrIds='
+                    . $prehlady[$druh] . '&count=100');
+    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 10,
+                            CURLOPT_USERAGENT => 'Mozilla/5.0']);
+    $vysledok = json_decode((string) curl_exec($ch), true)['finance']['result'][0] ?? null;
+    if (!$vysledok) {
+        echo json_encode(['chyba' => 'prázdna odpoveď']);
+        exit;
+    }
+    $akcie = [];
+    foreach ($vysledok['quotes'] ?? [] as $q) {
+        if (empty($q['symbol']) || !isset($q['regularMarketPrice'])) continue;
+        $mimo = null;
+        if (isset($q['preMarketPrice']) && ($q['marketState'] ?? '') === 'PRE') {
+            $mimo = ['typ' => 'premarket', 'cena' => $q['preMarketPrice'],
+                     'zmena' => $q['preMarketChangePercent'] ?? 0];
+        } elseif (isset($q['postMarketPrice']) && ($q['marketState'] ?? '') !== 'REGULAR') {
+            $mimo = ['typ' => 'afterhours', 'cena' => $q['postMarketPrice'],
+                     'zmena' => $q['postMarketChangePercent'] ?? 0];
+        }
+        $akcie[] = ['skratka' => $q['symbol'],
+                    'nazov' => $q['shortName'] ?? $q['longName'] ?? $q['symbol'],
+                    'burza' => $q['fullExchangeName'] ?? '', 'mena' => $q['currency'] ?? '',
+                    'cena' => $q['regularMarketPrice'],
+                    'zmena' => $q['regularMarketChangePercent'] ?? 0,
+                    'objem' => $q['regularMarketVolume'] ?? null, 'mimo' => $mimo];
+    }
+    $vystup = json_encode(['druh' => $druh, 'spolu' => $vysledok['total'] ?? count($akcie),
+                           'akcie' => $akcie]);
+    @file_put_contents($subor, $vystup);
+    echo $vystup;
     exit;
 }
 

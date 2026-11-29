@@ -298,6 +298,24 @@
   .r-zmena small.dole { color: var(--pokles); }
   .r-zmena .odznak { font-size: 0.85rem; padding: 3px 8px; min-width: 5.2rem; text-align: center; }
   .karta.riadok .odober { position: static; width: 32px; height: 32px; line-height: 32px; font-size: 1.1rem; }
+  /* ---- Prehľad trhu ---- */
+  .otvor-trh {
+    display: block;
+    margin: 16px auto 0;
+    padding: 10px 18px;
+    background: var(--jemne);
+    color: var(--text);
+    font-size: 0.9rem;
+  }
+  .trh-detail #trh-zalozky { position: sticky; top: 0; z-index: 1; background: var(--karta); padding: 4px 0; }
+  .trh-info { color: var(--tlmene); font-size: 0.8rem; }
+  .trh-zoznam { display: flex; flex-direction: column; gap: 6px; }
+  .trh-zoznam .karta.riadok { cursor: pointer; }
+  .trh-zoznam .pridaj-trh {
+    width: 32px; height: 32px; padding: 0; border-radius: 50%;
+    background: var(--akcent); color: white; font-size: 1.1rem; line-height: 32px;
+  }
+  .trh-zoznam .pridaj-trh:disabled { background: var(--jemne); color: var(--rast); cursor: default; }
   .prazdne { color: var(--tlmene); text-align: center; padding: 48px 0; }
   footer { color: var(--tlmene); font-size: 0.8rem; text-align: center; padding: 8px 24px 24px; }
   footer a { color: inherit; }
@@ -458,7 +476,22 @@
 
 <main>
   <div class="mriezka" id="mriezka"></div>
+  <button type="button" class="otvor-trh" id="otvor-trh">🌐 Prehľad trhu – objav ďalšie akcie</button>
 </main>
+
+<dialog id="trh-okno" aria-labelledby="trh-nadpis">
+  <div class="detail trh-detail">
+    <button type="button" class="odober zavriet" id="trh-zavriet" aria-label="Zavrieť">×</button>
+    <div class="hlavicka"><span class="symbol" id="trh-nadpis">Prehľad trhu</span><span class="nazov">USA · Yahoo Finance</span></div>
+    <div class="rozsahy" id="trh-zalozky" role="group" aria-label="Zoznam">
+      <button type="button" data-trh="aktivne" aria-pressed="true" title="Najaktívnejšie – najväčší objem obchodov">🔥 Aktívne</button>
+      <button type="button" data-trh="rast" aria-pressed="false">▲ Rastú</button>
+      <button type="button" data-trh="pokles" aria-pressed="false">▼ Klesajú</button>
+    </div>
+    <div class="trh-info" id="trh-info"></div>
+    <div class="trh-zoznam" id="trh-zoznam"></div>
+  </div>
+</dialog>
 
 <footer>
   Ceny: Yahoo Finance. Graf na karte ukazuje dnešný deň po minútach, tmavší podklad = premarket a afterhours.
@@ -1379,6 +1412,93 @@
     nastavenia.mena = b.dataset.mena;
     ukazMenu();
     ulozNastavenia();
+  });
+
+  // ---- Prehľad trhu: akcie mimo môjho zoznamu ----
+  const trhOkno = document.getElementById("trh-okno");
+  const trhZoznam = document.getElementById("trh-zoznam");
+  const trhInfo = document.getElementById("trh-info");
+  let trhDruh = "aktivne";
+  let trhAkcie = [];
+  const objemText = (o) => o == null ? "" : o >= 1e9 ? cislo(o / 1e9) + " mld." :
+                          o >= 1e6 ? cislo(o / 1e6) + " mil." : Math.round(o).toLocaleString("sk-SK");
+
+  function riadokTrhu(a) {
+    const s = bezpecne(a.skratka);
+    const hlavna = vMene(a.cena, a.mena);
+    let mimoCena = "", mimoZmena = "";
+    if (a.mimo) {
+      mimoCena = `<small><span class="stitok">${a.mimo.typ === "premarket" ? "PRE" : "AH"}</span> ${cislo(vMene(a.mimo.cena, a.mena).cena)}</small>`;
+      mimoZmena = `<small class="${smer(a.mimo.zmena)}">${percento(a.mimo.zmena)}</small>`;
+    }
+    const mam = zoznam.includes(a.skratka);
+    return `<div class="karta riadok" role="button" tabindex="0" data-skratka="${s}" aria-label="${s} – zobraziť graf">
+      <div class="r-nazov"><span class="symbol">${s}</span><span class="nazov">${bezpecne(a.nazov)}${a.objem ? " · obj. " + objemText(a.objem) : ""}</span></div>
+      <div class="r-cena"><b>${cislo(hlavna.cena)}</b>${mimoCena}</div>
+      <div class="r-zmena"><span class="odznak ${smer(a.zmena)}">${percento(a.zmena)}</span>${mimoZmena}</div>
+      <button type="button" class="pridaj-trh" data-skratka="${s}" ${mam ? "disabled" : ""}
+        title="${mam ? s + " už sleduješ" : "Pridať " + s + " do môjho zoznamu"}" aria-label="${mam ? s + " už sleduješ" : "Pridať " + s}">${mam ? "✓" : "+"}</button>
+    </div>`;
+  }
+
+  function nakresliTrh() {
+    trhZoznam.innerHTML = trhAkcie.length
+      ? trhAkcie.map(riadokTrhu).join("")
+      : '<p class="prazdne">V tomto zozname teraz nie je žiadna akcia.</p>';
+  }
+
+  async function nacitajTrh(druh) {
+    trhDruh = druh;
+    for (const b of document.querySelectorAll("#trh-zalozky button")) {
+      b.setAttribute("aria-pressed", b.dataset.trh === druh);
+    }
+    trhInfo.textContent = "Načítavam …";
+    trhZoznam.innerHTML = "";
+    try {
+      const v = await ziskaj("trh=" + druh);
+      if (trhDruh !== druh) return;   // medzitým prepol na inú záložku
+      if (v.chyba) throw new Error(v.chyba);
+      trhAkcie = v.akcie;
+      const popis = { aktivne: "s najväčším objemom obchodov", rast: "s najväčším rastom dnes", pokles: "s najväčším poklesom dnes" }[druh];
+      trhInfo.textContent = `${trhAkcie.length} akcií ${popis}` +
+        (v.spolu > trhAkcie.length ? ` (z ${v.spolu})` : "") + ". Ťukni na riadok pre graf, + pridá akciu do tvojho zoznamu.";
+      nakresliTrh();
+    } catch (e) {
+      if (trhDruh !== druh) return;
+      trhInfo.textContent = "Prehľad sa nepodarilo načítať. Skús to o chvíľu znova.";
+    }
+  }
+
+  document.getElementById("otvor-trh").addEventListener("click", () => {
+    trhOkno.showModal();
+    nacitajTrh(trhDruh);
+  });
+  document.getElementById("trh-zavriet").addEventListener("click", () => trhOkno.close());
+  trhOkno.addEventListener("click", (e) => { if (e.target === trhOkno) trhOkno.close(); });   // klik mimo okna
+  document.getElementById("trh-zalozky").addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-trh]");
+    if (b) nacitajTrh(b.dataset.trh);
+  });
+  trhZoznam.addEventListener("click", async (e) => {
+    const plus = e.target.closest(".pridaj-trh");
+    if (plus) {
+      plus.disabled = true;
+      await pridajSkratku(plus.dataset.skratka);
+      nakresliTrh();   // pridané akcie dostanú ✓
+      return;
+    }
+    // ťuknutie na riadok: graf akcie (aj keď ju nesledujem)
+    const r = e.target.closest(".karta");
+    if (!r || Date.now() - zatvoreneO < 500) return;
+    const skratka = r.dataset.skratka;
+    if (!udaje[skratka]) {
+      try {
+        const [u] = await ziskaj("s=" + encodeURIComponent(skratka));
+        if (!u || u.chyba) return;
+        udaje[skratka] = u;
+      } catch (err) { return; }
+    }
+    otvorDetail(skratka);
   });
 
   // ---- Svetlý / tmavý režim ----

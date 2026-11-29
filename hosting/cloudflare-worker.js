@@ -3,6 +3,7 @@
 //   ?s=KO,MCD,TSLA        ceny dnes vrátane premarketu a afterhours
 //   ?graf=KO&r=1mo        graf so sviečkami (r = 1d, 5d, 1mo, 6mo, 1y, 5y, 10y, max)
 //   ?hladaj=coca cola     vyhľadanie firmy podľa názvu
+//   ?trh=aktivne          prehľad trhu (aktivne, rast, pokles) – 100 akcií s cenami
 //
 // Celý tento súbor skopíruj do editora na Cloudflare a klikni Nasadiť.
 
@@ -119,7 +120,46 @@ async function hladaj(text) {
     }));
 }
 
+// Prehľad trhu – hotové zoznamy Yahoo (najaktívnejšie, najviac rastú, najviac klesajú)
+const PREHLADY = { aktivne: "most_actives", rast: "day_gainers", pokles: "day_losers" };
+async function prehladTrhu(druh) {
+  const adresa = "https://query1.finance.yahoo.com/v1/finance/screener/predefined/saved?scrIds=" +
+    PREHLADY[druh] + "&count=100";
+  const odpoved = await fetch(adresa, {
+    headers: { "User-Agent": "Mozilla/5.0" },
+    cf: { cacheTtl: 120, cacheEverything: true },
+  });
+  if (!odpoved.ok) throw new Error("Yahoo odpovedal " + odpoved.status);
+  const vysledok = (await odpoved.json())?.finance?.result?.[0];
+  if (!vysledok) throw new Error("prázdna odpoveď");
+  const akcie = (vysledok.quotes || []).filter(q => q.symbol && q.regularMarketPrice != null).map(q => {
+    // premarket / afterhours, ak práve beží
+    let mimo = null;
+    if (q.preMarketPrice != null && q.marketState === "PRE") {
+      mimo = { typ: "premarket", cena: q.preMarketPrice, zmena: q.preMarketChangePercent ?? 0 };
+    } else if (q.postMarketPrice != null && q.marketState !== "REGULAR") {
+      mimo = { typ: "afterhours", cena: q.postMarketPrice, zmena: q.postMarketChangePercent ?? 0 };
+    }
+    return {
+      skratka: q.symbol,
+      nazov: q.shortName || q.longName || q.symbol,
+      burza: q.fullExchangeName || "",
+      mena: q.currency || "",
+      cena: q.regularMarketPrice,
+      zmena: q.regularMarketChangePercent ?? 0,
+      objem: q.regularMarketVolume ?? null,
+      mimo,
+    };
+  });
+  return { druh, spolu: vysledok.total ?? akcie.length, akcie };
+}
+
 async function odpovedz(adresa) {
+  const druh = adresa.searchParams.get("trh");
+  if (druh) {
+    if (!PREHLADY[druh]) return { chyba: "zlá požiadavka" };
+    return prehladTrhu(druh).catch(e => ({ chyba: String(e.message || e) }));
+  }
   const text = (adresa.searchParams.get("hladaj") || "").trim().slice(0, 50);
   if (text) return hladaj(text).catch(e => ({ chyba: String(e.message || e) }));
   const graf = (adresa.searchParams.get("graf") || "").toUpperCase();

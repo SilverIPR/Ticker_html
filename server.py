@@ -4,6 +4,7 @@ Robí to isté ako Cloudflare Worker (hosting/cloudflare-worker.js):
     yahoo.php?s=KO,MCD        ceny dnes vrátane premarketu a afterhours
     yahoo.php?graf=KO&r=1mo   graf so sviečkami (r = 1d, 5d, 1mo, 6mo, 1y, 5y, 10y, max)
     yahoo.php?hladaj=coca     vyhľadanie firmy podľa názvu
+    yahoo.php?trh=aktivne     prehľad trhu (aktivne, rast, pokles)
 
 Spustenie:  python server.py   potom otvor  http://localhost:8000/
 Ukončenie:  Ctrl+C v termináli
@@ -126,7 +127,41 @@ def hladaj(text):
             if q.get("symbol") and q.get("quoteType") in TYPY][:6]
 
 
+PREHLADY = {"aktivne": "most_actives", "rast": "day_gainers", "pokles": "day_losers"}
+
+
+def prehlad_trhu(druh):
+    adresa = ("https://query1.finance.yahoo.com/v1/finance/screener/predefined/saved?scrIds="
+              + PREHLADY[druh] + "&count=100")
+    poziadavka = urllib.request.Request(adresa, headers={"User-Agent": "Mozilla/5.0"})
+    with urllib.request.urlopen(poziadavka, timeout=10) as odpoved:
+        vysledok = json.load(odpoved)["finance"]["result"][0]
+    akcie = []
+    for q in vysledok.get("quotes", []):
+        if not q.get("symbol") or q.get("regularMarketPrice") is None:
+            continue
+        mimo = None
+        if q.get("preMarketPrice") is not None and q.get("marketState") == "PRE":
+            mimo = {"typ": "premarket", "cena": q["preMarketPrice"],
+                    "zmena": q.get("preMarketChangePercent") or 0}
+        elif q.get("postMarketPrice") is not None and q.get("marketState") != "REGULAR":
+            mimo = {"typ": "afterhours", "cena": q["postMarketPrice"],
+                    "zmena": q.get("postMarketChangePercent") or 0}
+        akcie.append({"skratka": q["symbol"],
+                      "nazov": q.get("shortName") or q.get("longName") or q["symbol"],
+                      "burza": q.get("fullExchangeName", ""), "mena": q.get("currency", ""),
+                      "cena": q["regularMarketPrice"],
+                      "zmena": q.get("regularMarketChangePercent") or 0,
+                      "objem": q.get("regularMarketVolume"), "mimo": mimo})
+    return {"druh": druh, "spolu": vysledok.get("total", len(akcie)), "akcie": akcie}
+
+
 def odpovedz(parametre):
+    druh = parametre.get("trh", [""])[0]
+    if druh:
+        if druh not in PREHLADY:
+            return {"chyba": "zlá požiadavka"}
+        return s_pamatou("trh|" + druh, 120, lambda: prehlad_trhu(druh), "")
     text = parametre.get("hladaj", [""])[0].strip()[:50]
     if text:
         return s_pamatou("hladaj|" + text.lower(), 3600, lambda: hladaj(text), "")
