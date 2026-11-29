@@ -466,6 +466,60 @@
   }
 
   let zoznam = nacitaj("ticker-yahoo-zoznam", ZACIATOCNY_ZOZNAM.slice());
+
+  // ---- Záloha zoznamu v IndexedDB ----
+  // localStorage sa v Androide niekedy pri zatvorení nestihne zapísať alebo ho
+  // prehliadač zmaže. IndexedDB zapisuje spoľahlivo, preto zoznam držíme v oboch.
+  function otvorZalohu() {
+    return new Promise((hotovo, chyba) => {
+      const poziadavka = indexedDB.open("ticker", 1);
+      poziadavka.onupgradeneeded = () => poziadavka.result.createObjectStore("nastavenia");
+      poziadavka.onsuccess = () => hotovo(poziadavka.result);
+      poziadavka.onerror = () => chyba(poziadavka.error);
+    });
+  }
+  async function zalohaZapis(hodnota) {
+    try {
+      const db = await otvorZalohu();
+      db.transaction("nastavenia", "readwrite").objectStore("nastavenia").put(hodnota, "zoznam");
+    } catch (e) {}
+  }
+  async function zalohaCitaj() {
+    try {
+      const db = await otvorZalohu();
+      return await new Promise((hotovo) => {
+        const p = db.transaction("nastavenia").objectStore("nastavenia").get("zoznam");
+        p.onsuccess = () => hotovo(p.result);
+        p.onerror = () => hotovo(undefined);
+      });
+    } catch (e) { return undefined; }
+  }
+
+  let ukladanieFunguje = true;
+  function ulozZoznam() {
+    try {
+      localStorage.setItem("ticker-yahoo-zoznam", JSON.stringify(zoznam));
+      ukladanieFunguje = localStorage.getItem("ticker-yahoo-zoznam") === JSON.stringify(zoznam);
+    } catch (e) { ukladanieFunguje = false; }
+    zalohaZapis(zoznam.slice());
+    // Požiadame prehliadač, aby údaje stránky nemazal sám od seba
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+  }
+
+  // Po štarte: ak localStorage zabudol, ale záloha zoznam má, obnovíme ho
+  async function obnovZoZalohy() {
+    let vLocalStorage = null;
+    try { vLocalStorage = localStorage.getItem("ticker-yahoo-zoznam"); } catch (e) {}
+    const zaloha = await zalohaCitaj();
+    if (Array.isArray(zaloha) && JSON.stringify(zaloha) !== vLocalStorage) {
+      zoznam = zaloha;
+      ulozZoznam();
+      nakresli();
+      obnov();
+    } else if (!Array.isArray(zaloha) && vLocalStorage) {
+      zalohaZapis(zoznam.slice());   // prvé spustenie novej verzie – vytvoríme zálohu
+    }
+  }
   let nastavenia = Object.assign({ zoradenie: "moje", mena: "povodna", prah: 3 },
                                  nacitaj("ticker-nastavenia", {}));
   let udaje = {};   // skratka -> posledné údaje zo servera
@@ -1027,7 +1081,9 @@
       skryNavrhy();
       zoznam.push(skratka);
       udaje[skratka] = u;
-      uloz("ticker-yahoo-zoznam", zoznam);
+      ulozZoznam();
+      if (!ukladanieFunguje) spravaEl.textContent =
+        "Pozor: prehliadač nedovoľuje ukladať, zoznam po zatvorení zabudne (nie je to anonymné okno?).";
       nakresli();
       return true;
     } catch (chyba) {
@@ -1066,7 +1122,7 @@
     if (odober) {
       zoznam = zoznam.filter(s => s !== odober.dataset.skratka);
       delete udaje[odober.dataset.skratka];
-      uloz("ticker-yahoo-zoznam", zoznam);
+      ulozZoznam();
       nakresli();
       return;
     }
@@ -1138,6 +1194,7 @@
   ukazTlacidloOznameni();
   nakresli();
   obnov();
+  obnovZoZalohy();
   setInterval(obnov, OBNOVIT_KAZDYCH_MS);
 </script>
 </body>
