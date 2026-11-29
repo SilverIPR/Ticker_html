@@ -310,6 +310,9 @@
   }
   .rozsahy button[aria-pressed="true"] { background: var(--akcent); color: white; }
   /* prepínač čiara / sviečky – na konci riadku, oddelený */
+  /* interval pri 1D – menšie tlačidlá, iba pri zobrazení dňa */
+  .minuty button { padding: 3px 8px; font-size: 0.8rem; }
+  .minuty[hidden] { display: none; }
   .rozsahy .typ-grafu { flex: 0 0 auto; margin-left: 6px; padding: 6px 10px; display: grid; place-items: center; }
   .velky-graf { position: relative; }
   .velky-graf svg { width: 100%; display: block; overflow: visible; }
@@ -447,6 +450,12 @@
           <line x1="11.5" y1="2.5" x2="11.5" y2="13.5" stroke-width="1.2"/><rect x="9.5" y="6" width="4" height="5" rx="0.5" fill="none" stroke-width="1.2"/>
         </svg>
       </button>
+    </div>
+    <div class="rozsahy minuty" id="minuty" role="group" aria-label="Interval grafu dňa">
+      <button type="button" data-m="1" title="1 minúta" aria-label="1 minúta">1m</button>
+      <button type="button" data-m="2" title="2 minúty" aria-label="2 minúty">2m</button>
+      <button type="button" data-m="5" title="5 minút" aria-label="5 minút">5m</button>
+      <button type="button" data-m="15" title="15 minút" aria-label="15 minút">15m</button>
     </div>
     <div class="velky-graf" id="velky-graf"></div>
     <div class="suhrn" id="suhrn"></div>
@@ -865,11 +874,17 @@
   }
 
   const sviecky = () => nastavenia.graf === "sviecky";
+  const minutyDna = () => [1, 2, 5, 15].includes(nastavenia.minuty) ? nastavenia.minuty : 5;
 
   async function zobrazRozsah(rozsah) {
     aktualnyRozsah = rozsah;
     for (const b of document.querySelectorAll("#rozsahy button[data-r]")) {
       b.setAttribute("aria-pressed", b.dataset.r === rozsah);
+    }
+    // výber intervalu (1m – 15m) iba pri 1D
+    document.getElementById("minuty").hidden = rozsah !== "1d";
+    for (const b of document.querySelectorAll("#minuty button")) {
+      b.setAttribute("aria-pressed", Number(b.dataset.m) === minutyDna());
     }
     document.getElementById("typ-grafu").setAttribute("aria-pressed", sviecky());
     const miesto = document.getElementById("velky-graf");
@@ -913,12 +928,14 @@
 
   function vyskaGrafu() {
     // na mobile (okno na celý displej) všetko miesto pod tlačidlami, na počítači najviac 520 px
+    // pri 1D je navyše riadok s intervalom (1m – 15m)
+    const riadok = aktualnyRozsah === "1d" ? document.getElementById("minuty").offsetHeight + 8 : 0;
     if (window.innerWidth <= 600) {
       // odpočítame aj systémové lišty (v nainštalovanej aplikácii kreslíme až po okraj)
       const lista = okrajeDispleja();
-      return Math.round(Math.max(220, window.innerHeight - 250 - lista.hore - lista.dole));
+      return Math.round(Math.max(220, window.innerHeight - 250 - riadok - lista.hore - lista.dole));
     }
-    return Math.round(Math.max(220, Math.min(window.innerHeight - 255, 520)));
+    return Math.round(Math.max(220, Math.min(window.innerHeight - 255 - riadok, 520)));
   }
 
   // Šírka textu v px (písmo 11 px ako popisy v grafe) – na výpočet pravého okraja
@@ -943,6 +960,15 @@
     if (den && body) {
       const odOtvorenia = body.filter(b => b[0] >= den.otvorenie);
       if (odOtvorenia.length >= 2) body = odOtvorenia;
+    }
+    // Deň ako čiara: jeden bod za zvolený interval (posledná cena v ňom), prvý bod ostáva
+    if (den && body && !sviecky() && minutyDna() > 1) {
+      const krok = minutyDna() * 60;
+      const posledne = new Map();
+      for (const b of body) posledne.set(Math.floor(b[0] / krok), b);
+      const zlucene = [...posledne.values()];
+      if (zlucene[0] !== body[0]) zlucene.unshift(body[0]);
+      body = zlucene;
     }
     if (!body || body.length < 2) {
       miesto.innerHTML = `<div class="nacitavam" style="height:${vyskaGrafu()}px">Na tento deň zatiaľ nie sú údaje.</div>`;
@@ -990,9 +1016,9 @@
     } else {
       x = (t) => L + (t - t0) / (t1 - t0 || 1) * W;
       if (sv) {
-        // deň: minútové sviečky zlúčime na 1, 2, 5, 10, 15, 30 alebo 60 minút
+        // deň: minútové sviečky zlúčime na zvolený interval (1, 2, 5 alebo 15 minút)
         const pxNaMinutu = W / ((t1 - t0) / 60 || 1);
-        const minut = [1, 2, 5, 10, 15, 30, 60].find(m => m * pxNaMinutu >= 4) || 60;
+        const minut = minutyDna();
         const skupiny = new Map();
         for (const s of sv) {
           const kluc = Math.floor(s.t / (minut * 60)) * minut * 60;
@@ -1084,13 +1110,20 @@
     }
     zobrazRozsah(b.dataset.r);
   });
+  document.getElementById("minuty").addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-m]");
+    if (!b) return;
+    nastavenia.minuty = Number(b.dataset.m);
+    uloz("ticker-nastavenia", nastavenia);
+    zobrazRozsah(aktualnyRozsah);
+  });
   // Okno zatvárame až pri „click“ (nie pri dotyku prsta) – inak by Chrome v mobile
   // poslal ťuknutie aj tlačidlu pod krížikom (prepínač svetlého/tmavého režimu)
   document.getElementById("zavriet").addEventListener("click", () => document.getElementById("okno").close());
   // Ťuknutie kamkoľvek (do okna aj mimo neho) okno zavrie –
   // okrem tlačidiel obdobia a odkazu na Yahoo
   document.getElementById("okno").addEventListener("click", (e) => {
-    if (e.target.closest("#rozsahy button, a")) return;
+    if (e.target.closest("#rozsahy button, #minuty button, a")) return;
     document.getElementById("okno").close();
   });
   // Po zavretí okna chvíľu ignorujeme ťuknutia na stránku pod ním – Chrome v mobile
