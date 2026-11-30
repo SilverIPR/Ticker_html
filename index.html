@@ -1001,9 +1001,30 @@
     if (u.otvorenie > t0) napisy += napis(t0, u.otvorenie, "PREMARKET", "PRE");
     if (t1 > u.otvorenie) napisy += napis(Math.max(u.otvorenie, t0), Math.min(u.zatvorenie, t1), "OTVORENÉ", "OTV", " otvorene");
     if (u.zatvorenie < t1) napisy += napis(u.zatvorenie, t1, "AFTERHOURS", "AH");
-    // popis čiarkovanej čiary – včerajšia záverečná cena (nad čiarou, pri hornom okraji pod ňou)
-    const vy = y(u.vcera) / V * 100;
-    const vcera = `<span class="vcera-napis" style="top:${vy}%;transform:translateY(${vy < 18 ? "15%" : "-110%"})">včera ${cislo(vMene(u.vcera, u.mena).cena)}</span>`;
+    // Popis čiarkovanej čiary (včerajší záver). Nesmie zakryť krivku – tá sa ráno začína práve
+    // pri včerajšom závere. Skúsime vľavo/vpravo, nad/pod čiarou a vyberieme miesto bez bodov krivky.
+    const yv = y(u.vcera), vyska = V * 0.18, sirka = S * 0.32;
+    // body krivky aj medzi nimi (dlhé šikmé úseky pri prestávkach v obchodovaní) každé ~2 jednotky
+    const husto = [];
+    body.forEach((b, i) => {
+      const [x2, y2] = [x(b[0]), y(b[1])];
+      if (i) {
+        const [x1, y1] = husto[husto.length - 1];
+        const kroky = Math.ceil(Math.hypot(x2 - x1, y2 - y1) / 2);
+        for (let k = 1; k < kroky; k++) husto.push([x1 + (x2 - x1) * k / kroky, y1 + (y2 - y1) * k / kroky]);
+      }
+      husto.push([x2, y2]);
+    });
+    const volne = (x1, x2, y1, y2) => !husto.some(([bx, by]) => bx >= x1 && bx <= x2 && by >= y1 && by <= y2);
+    const moznosti = [
+      { vpravo: false, hore: true }, { vpravo: true, hore: true },
+      { vpravo: false, hore: false }, { vpravo: true, hore: false },
+    ].filter(m => m.hore ? yv >= vyska : yv <= V - vyska);   // pri okraji iba na tú stranu, kde je miesto
+    const miesto = moznosti.find(m => volne(m.vpravo ? S - sirka : 0, m.vpravo ? S : sirka,
+                                             m.hore ? yv - vyska : yv, m.hore ? yv : yv + vyska))
+                || moznosti[0] || { vpravo: false, hore: false };
+    const vy = yv / V * 100;
+    const vcera = `<span class="vcera-napis" style="top:${vy}%;${miesto.vpravo ? "right:2px;left:auto" : ""};transform:translateY(${miesto.hore ? "-110%" : "15%"})">včera ${cislo(vMene(u.vcera, u.mena).cena)}</span>`;
     return `<div class="minigraf"><div class="plocha">${svg}</svg>${vcera}</div>${napisy}</div>` +
       casovaOs(t0, t1, u.otvorenie, u.zatvorenie, x(u.otvorenie) / S * 100, x(u.zatvorenie) / S * 100);
   }
