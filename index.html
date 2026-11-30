@@ -243,6 +243,15 @@
   }
   .karta svg { width: 100%; height: 130px; display: block; }
   /* cena a premarket/afterhours v jednom riadku – keď sa nezmestia, zalomia sa */
+  /* ceny ako na TradingView: cena, pod ňou zmena; vedľa premarket / afterhours */
+  .ceny { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 4px 28px; font-variant-numeric: tabular-nums; }
+  .blok-ceny { display: flex; flex-direction: column; gap: 1px; }
+  .blok-hore { display: flex; align-items: baseline; gap: 6px; }
+  .blok-ceny b { font-size: 1.6rem; font-weight: 600; line-height: 1.15; }
+  .blok-mimo b { font-size: 1.2rem; }
+  .blok-zmena { font-size: 0.95rem; white-space: nowrap; }
+  .detail .blok-ceny b { font-size: 1.5rem; }
+  .detail .blok-mimo b { font-size: 1.15rem; }
   .riadok-cien { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 12px; min-height: 2.2rem; }
   .hlavicka .odznak { align-self: center; flex-shrink: 0; }
   .kratke { display: none; }
@@ -427,6 +436,10 @@
     .karta { padding: 10px 12px 8px; gap: 3px; }
     .odober { top: 4px; right: 4px; }
     .cena b { font-size: 1.35rem; }
+    .ceny { gap: 2px 20px; }
+    .blok-ceny b, .detail .blok-ceny b { font-size: 1.35rem; }
+    .blok-mimo b, .detail .blok-mimo b { font-size: 1.05rem; }
+    .blok-zmena { font-size: 0.85rem; }
     .riadok-cien { min-height: 0; }
     .dlhe { display: none; }
     .kratke { display: inline; }
@@ -681,7 +694,7 @@
   <div class="detail">
     <button type="button" class="odober zavriet" id="zavriet" aria-label="Zavrieť">×</button>
     <div class="hlavicka"><span class="symbol" id="okno-nadpis"></span><span class="nazov" id="okno-nazov"></span></div>
-    <div class="cena" id="okno-cena"></div>
+    <div class="ceny" id="okno-cena"></div>
     <div class="rozsahy" id="rozsahy" role="group" aria-label="Obdobie grafu">
       <button type="button" data-r="1d" title="Deň" aria-label="Deň">1D</button>
       <button type="button" data-r="5d" title="Týždeň" aria-label="Týždeň">1T</button>
@@ -883,6 +896,25 @@
     (suma >= 0 ? "+" : "") + cislo(suma) + (mena ? " " + mena : "") + " (" + percento(perc) + ")";
   // suma zmeny za deň z ceny a percent (predchádzajúci záver = cena / (1 + zmena))
   const sumaDna = (cena, perc) => cena - cena / (1 + perc / 100);
+
+  // Ceny ako na TradingView: cena a pod ňou zmena; vedľa rovnako premarket / afterhours
+  function blokyCien(u) {
+    const hlavna = vMene(u.cena, u.mena);
+    let html = `<div class="blok-ceny">
+        <div class="blok-hore"><b>${cislo(hlavna.cena)}</b><span class="mena">${hlavna.mena}</span></div>
+        <div class="blok-zmena ${smer(u.zmena)}">${sumaAPercento(sumaDna(hlavna.cena, u.zmena), u.zmena)}</div>
+      </div>`;
+    if (u.mimo) {
+      const m = vMene(u.mimo.cena, u.mena);
+      const pre = u.mimo.typ === "premarket";
+      // premarket aj afterhours sa počítajú od poslednej ceny bežného obchodovania
+      html += `<div class="blok-ceny blok-mimo">
+        <div class="blok-hore"><b>${cislo(m.cena)}</b><span class="stitok" title="${pre ? "Premarket – pred otvorením burzy" : "Afterhours – po zatvorení burzy"}">${pre ? "PRE" : "AH"}</span></div>
+        <div class="blok-zmena ${smer(u.mimo.zmena)}">${sumaAPercento(m.cena - hlavna.cena, u.mimo.zmena)}</div>
+      </div>`;
+    }
+    return html;
+  }
   const smer = (x) => (x >= 0 ? "hore" : "dole");
   const cas = (t) => new Date(t * 1000).toLocaleTimeString("sk-SK", { hour: "2-digit", minute: "2-digit" });
   const datum = (t, sRokom) => new Date(t * 1000).toLocaleDateString("sk-SK",
@@ -1102,21 +1134,9 @@
         trieda = celkom >= 0 ? " pozor-hore" : " pozor-dole";
         odznak = `<span class="odznak ${smer(celkom)}">${celkom >= 0 ? "▲" : "▼"} ${percento(celkom)}</span>`;
       }
-      let mimo = "";
-      if (u.mimo) {
-        const m = vMene(u.mimo.cena, u.mena);
-        const pre = u.mimo.typ === "premarket";
-        mimo = `<span class="stitok"><span class="dlhe">${pre ? "Premarket" : "Afterhours"}</span><span class="kratke">${pre ? "PRE" : "AH"}</span></span>
-                <span>${cislo(m.cena)}</span>
-                <span class="${smer(u.mimo.zmena)}">${sumaAPercento(m.cena - hlavna.cena, u.mimo.zmena)}</span>`;
-      }
       obsah = `
         <div class="hlavicka"><span class="symbol">${bezpecne(u.skratka)}</span>${odznak}<span class="nazov">${bezpecne(u.nazov)}</span></div>
-        <div class="riadok-cien">
-          <div class="cena"><b>${cislo(hlavna.cena)}</b><span class="mena">${hlavna.mena}</span>
-            <span class="${smer(u.zmena)}">${sumaAPercento(sumaDna(hlavna.cena, u.zmena), u.zmena)}</span></div>
-          ${mimo ? `<div class="predlzene">${mimo}</div>` : ""}
-        </div>
+        <div class="ceny">${blokyCien(u)}</div>
         ${grafDna(u)}`;
     }
     return `<div class="karta${trieda}" role="button" tabindex="0" data-skratka="${s}" aria-label="${s} – otvoriť dlhší graf">
@@ -1316,17 +1336,7 @@
     otvorena = skratka;
     document.getElementById("okno-nadpis").textContent = u.skratka;
     document.getElementById("okno-nazov").textContent = u.nazov + (u.burza ? " · " + u.burza : "");
-    const c = vMene(u.cena, u.mena);
-    let mimo = "";
-    if (u.mimo) {
-      const m = vMene(u.mimo.cena, u.mena);
-      // premarket aj afterhours sa počítajú od poslednej ceny bežného obchodovania
-      mimo = `<span class="stitok">${u.mimo.typ === "premarket" ? "Premarket" : "Afterhours"}</span>
-              <span>${cislo(m.cena)}</span><span class="${smer(u.mimo.zmena)}">${sumaAPercento(m.cena - c.cena, u.mimo.zmena)}</span>`;
-    }
-    document.getElementById("okno-cena").innerHTML =
-      `<b>${cislo(c.cena)}</b><span class="mena">${c.mena}</span><span class="${smer(u.zmena)}">${sumaAPercento(sumaDna(c.cena, u.zmena), u.zmena)}</span>` +
-      (mimo ? `<span class="predlzene">${mimo}</span>` : "");
+    document.getElementById("okno-cena").innerHTML = blokyCien(u);
     document.getElementById("okno-odkaz").href = "https://finance.yahoo.com/quote/" + encodeURIComponent(skratka);
     const okno = document.getElementById("okno");
     if (!okno.open) okno.showModal();   // pri prekreslení už otvoreného okna iba obnovíme obsah
