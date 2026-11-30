@@ -602,7 +602,9 @@
       <li><b>Premarket</b> – cena pred otvorením a zmena oproti <b>poslednému záveru</b> (v pondelok oproti piatku).
         <b>Afterhours</b> – cena po zatvorení a zmena oproti dnešnému záveru.</li>
       <li><b>Graf dňa</b> – po minútach; tmavší podklad = premarket a afterhours, čiarkovaná čiara = posledný záver
-        pred dnešným dňom. Zelený graf = cena je nad ním, červený = pod ním.</li>
+        pred dnešným dňom. Zelený graf = cena je nad ním, červený = pod ním.
+        <b>Pred otvorením burzy</b> je vľavo od zvislej čiary aj afterhours posledného obchodného dňa (napr. „PIATOK AH“),
+        aby bolo vidieť, ako sa cena pohla cez noc či víkend.</li>
       <li><b>Farebný rámček</b> – celková zmena od posledného záveru (vrátane premarketu/afterhours) prekročila hranicu z ponuky 🔔
         (zelený pri raste, červený pri poklese).</li>
       <li><b>▦ Karty / ☰ Riadky</b> – karty s grafom alebo kompaktné riadky bez grafov.</li>
@@ -990,11 +992,12 @@
                               : koniecPred + medzera + (Math.max(t, dnesOd) - dnesOd) * naSekundu;
     return { x, t0: pOd, pDo, hranica: koniecPred + medzera / 2, sekund };
   }
-  // Predošlý deň použijeme iba počas premarketu (dnes ešte nie sú body bežného obchodovania)
+  // Počas premarketu (dnes ešte nie sú body bežného obchodovania) pridáme pred dnešok
+  // afterhours posledného obchodného dňa – nie celý deň, iba čas po jeho zatvorení
   function predoslyPreGraf(predosly, dnesBody, otvorenie) {
-    if (!predosly || !predosly.body || predosly.body.length < 2) return null;
-    if (dnesBody.some(b => b[0] >= otvorenie)) return null;
-    return predosly;
+    if (!predosly || !predosly.body || dnesBody.some(b => b[0] >= otvorenie)) return null;
+    const ah = predosly.body.filter(b => b[0] >= predosly.zatvorenie);
+    return ah.length >= 2 ? { ...predosly, body: ah } : null;
   }
   const nazovDna = (t) => new Date(t * 1000).toLocaleDateString("sk-SK", { weekday: "long" }).toUpperCase();
 
@@ -1015,7 +1018,7 @@
     let svg = `<svg viewBox="0 0 ${S} ${V}" preserveAspectRatio="none" aria-hidden="true">`;
     const podklad = (od, po) => x(po) - x(od) > 0.5
       ? `<rect x="${x(od)}" y="0" width="${x(po) - x(od)}" height="${V}" fill="var(--jemne)"/>` : "";
-    if (pred && pred.zatvorenie < os.pDo) svg += podklad(pred.zatvorenie, os.pDo);   // afterhours predošlého dňa
+    if (pred) svg += podklad(os.t0, os.pDo);   // afterhours posledného obchodného dňa
     if (u.otvorenie > dnesOd) svg += podklad(dnesOd, u.otvorenie);
     if (u.zatvorenie < t1) svg += podklad(u.zatvorenie, t1);
     if (pred) svg += `<line x1="${os.hranica}" x2="${os.hranica}" y1="0" y2="${V}" stroke="var(--tlmene)" stroke-width="1" vector-effect="non-scaling-stroke"/>`;
@@ -1032,7 +1035,7 @@
     let napisy = "";
     if (pred) {
       const den = nazovDna(pred.otvorenie);
-      napisy += napis(pred.otvorenie, os.pDo, den, den.slice(0, 2), " otvorene");
+      napisy += napis(os.t0, os.pDo, den + " AH", "AH");   // afterhours posledného obchodného dňa
     }
     if (u.otvorenie > dnesOd) napisy += napis(dnesOd, u.otvorenie, "PREMARKET", "PRE");
     if (t1 > u.otvorenie) napisy += napis(Math.max(u.otvorenie, dnesOd), Math.min(u.zatvorenie, t1), "OTVORENÉ", "OTV", " otvorene");
@@ -1516,10 +1519,9 @@
           ? `<text x="${(o1 + o2) / 2}" y="13" text-anchor="middle" class="pasmo otvorene">${zmesti(o2 - o1, text) ? text : skratka}</text>` : "";
       };
       if (pred) {
-        // posledný obchodný deň: názov dňa, jeho afterhours a deliaca čiara pred dneškom
+        // afterhours posledného obchodného dňa a deliaca čiara pred dneškom
         const nazov = nazovDna(pred.otvorenie);
-        svg += napisBezPodkladu(pred.otvorenie, Math.min(pred.zatvorenie, os.pDo), nazov, nazov.slice(0, 2));
-        if (pred.zatvorenie < os.pDo) svg += pasmo(pred.zatvorenie, os.pDo, "AFTERHOURS", "AH");
+        svg += pasmo(os.t0, os.pDo, nazov + " AFTERHOURS", nazov.slice(0, 2) + " AH");
         svg += `<line x1="${os.hranica}" x2="${os.hranica}" y1="0" y2="${V - D}" stroke="var(--tlmene)"/>`;
       }
       svg += pasmo(dnesOd, den.otvorenie, "PREMARKET", "PRE");
