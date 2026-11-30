@@ -64,15 +64,19 @@ async function dnes(skratka) {
   const { meta, body } = await yahoo(skratka, "1d", "1m", true, 60);
   const zaciatok = meta.currentTradingPeriod.regular.start;
   const koniec = meta.currentTradingPeriod.regular.end;
-  const cena = meta.regularMarketPrice;
-  const vcera = meta.chartPreviousClose ?? meta.previousClose ?? cena;
+  const cena = meta.regularMarketPrice;   // posledná cena bežného obchodovania (pred otvorením = posledný záver)
+  const predZaverom = meta.chartPreviousClose ?? meta.previousClose ?? cena;   // záver deň pred tým
+  let vcera = predZaverom;   // základ pre dnešný deň (čiarkovaná čiara, celková zmena, upozornenia)
 
   // Predĺžené obchodovanie: posledná cena pred otvorením alebo po zatvorení burzy
   let mimo = null;
   if (body.length) {
     const [poslednyCas, poslednaCena] = body[body.length - 1];
     if (poslednyCas < zaciatok) {
-      mimo = { typ: "premarket", cena: poslednaCena, zmena: (poslednaCena - vcera) / vcera * 100 };
+      // Premarket: Yahoo do otvorenia posiela ako „predchádzajúci záver“ ešte záver spred
+      // posledného obchodného dňa. Správny základ je posledný záver = cena.
+      vcera = cena;
+      mimo = { typ: "premarket", cena: poslednaCena, zmena: (poslednaCena - cena) / cena * 100 };
     } else if (poslednyCas >= koniec) {
       mimo = { typ: "afterhours", cena: poslednaCena, zmena: (poslednaCena - cena) / cena * 100 };
     }
@@ -85,7 +89,7 @@ async function dnes(skratka) {
     mena: meta.currency || "",
     cena,
     vcera,
-    zmena: (cena - vcera) / vcera * 100,
+    zmena: (cena - predZaverom) / predZaverom * 100,   // zmena posledného obchodného dňa
     mimo,
     otvorenie: zaciatok,
     zatvorenie: koniec,

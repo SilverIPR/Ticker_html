@@ -104,16 +104,20 @@ function stiahni_z_yahoo(string $skratka, string $rozsah = '1d', bool $ako_graf 
                 'rozsah' => $rozsah, 'body' => $body];
     }
 
-    $cena = $meta['regularMarketPrice'];
-    $vcera = $meta['chartPreviousClose'] ?? $meta['previousClose'] ?? $cena;
+    $cena = $meta['regularMarketPrice'];   // posledná cena bežného obchodovania
+    $pred_zaverom = $meta['chartPreviousClose'] ?? $meta['previousClose'] ?? $cena;
+    $vcera = $pred_zaverom;                // základ pre dnešný deň
 
     // Predĺžené obchodovanie: posledná cena pred otvorením alebo po zatvorení burzy
     $mimo = null;
     if ($body) {
         [$posledny_cas, $posledna_cena] = end($body);
         if ($posledny_cas < $zaciatok) {
+            // Premarket: Yahoo do otvorenia posiela záver spred posledného obchodného dňa,
+            // správny základ je posledný záver = cena
+            $vcera = $cena;
             $mimo = ['typ' => 'premarket', 'cena' => $posledna_cena,
-                     'zmena' => ($posledna_cena - $vcera) / $vcera * 100];
+                     'zmena' => ($posledna_cena - $cena) / $cena * 100];
         } elseif ($posledny_cas >= $koniec) {
             $mimo = ['typ' => 'afterhours', 'cena' => $posledna_cena,
                      'zmena' => ($posledna_cena - $cena) / $cena * 100];
@@ -127,7 +131,7 @@ function stiahni_z_yahoo(string $skratka, string $rozsah = '1d', bool $ako_graf 
         'mena' => $meta['currency'] ?? '',
         'cena' => $cena,
         'vcera' => $vcera,
-        'zmena' => ($cena - $vcera) / $vcera * 100,
+        'zmena' => ($cena - $pred_zaverom) / $pred_zaverom * 100,   // zmena posledného obchodného dňa
         'mimo' => $mimo,
         'otvorenie' => $zaciatok,
         'zatvorenie' => $koniec,

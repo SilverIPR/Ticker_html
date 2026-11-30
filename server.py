@@ -62,16 +62,20 @@ def dnes(skratka):
     meta, body = yahoo(skratka, "1d", "1m", True)
     zaciatok = meta["currentTradingPeriod"]["regular"]["start"]
     koniec = meta["currentTradingPeriod"]["regular"]["end"]
-    cena = meta["regularMarketPrice"]
-    vcera = meta.get("chartPreviousClose") or meta.get("previousClose") or cena
+    cena = meta["regularMarketPrice"]   # posledná cena bežného obchodovania
+    pred_zaverom = meta.get("chartPreviousClose") or meta.get("previousClose") or cena
+    vcera = pred_zaverom   # základ pre dnešný deň
 
     # Predĺžené obchodovanie: posledná cena pred otvorením alebo po zatvorení burzy
     mimo = None
     if body:
         posledny_cas, posledna_cena = body[-1]
         if posledny_cas < zaciatok:
+            # Premarket: Yahoo do otvorenia posiela záver spred posledného obchodného dňa,
+            # správny základ je posledný záver = cena
+            vcera = cena
             mimo = {"typ": "premarket", "cena": posledna_cena,
-                    "zmena": (posledna_cena - vcera) / vcera * 100}
+                    "zmena": (posledna_cena - cena) / cena * 100}
         elif posledny_cas >= koniec:
             mimo = {"typ": "afterhours", "cena": posledna_cena,
                     "zmena": (posledna_cena - cena) / cena * 100}
@@ -83,7 +87,7 @@ def dnes(skratka):
         "mena": meta.get("currency", ""),
         "cena": cena,
         "vcera": vcera,
-        "zmena": (cena - vcera) / vcera * 100,
+        "zmena": (cena - pred_zaverom) / pred_zaverom * 100,   # zmena posledného obchodného dňa
         "mimo": mimo,
         "otvorenie": zaciatok,
         "zatvorenie": koniec,
