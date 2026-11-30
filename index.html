@@ -283,7 +283,7 @@
   .mriezka.riadky { grid-template-columns: repeat(auto-fill, minmax(min(440px, 100%), 1fr)); gap: 8px; }
   .karta.riadok {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto 5.6rem 32px;
+    grid-template-columns: minmax(0, 1fr) auto auto 32px;
     align-items: center;
     gap: 4px 12px;
     padding: 8px 8px 8px 14px;
@@ -296,8 +296,8 @@
   .r-cena small, .r-zmena small { font-size: 0.78rem; color: var(--tlmene); }
   .r-zmena small.hore { color: var(--rast); }
   .r-zmena small.dole { color: var(--pokles); }
-  .r-zmena .odznak { font-size: 0.85rem; padding: 3px 8px; min-width: 5.2rem; text-align: center; }
-  .karta.riadok .odober { position: static; width: 32px; height: 32px; line-height: 32px; font-size: 1.1rem; }
+  .r-zmena .odznak { font-size: 0.85rem; padding: 3px 8px; min-width: 7.8rem; text-align: center; }   /* rovnaká šírka → ceny pod sebou */
+  .karta.riadok .odober { grid-column: -2; position: static; width: 32px; height: 32px; line-height: 32px; font-size: 1.1rem; }
   /* ---- Prehľad trhu ---- */
   .pod-zoznamom { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 16px; }
   .otvor-trh {
@@ -879,6 +879,8 @@
   // „+1,19 (+0,80 %)“ – suma zmeny a percentá ako na Yahoo; mena voliteľne za sumou
   const sumaAPercento = (suma, perc, mena) =>
     (suma >= 0 ? "+" : "") + cislo(suma) + (mena ? " " + mena : "") + " (" + percento(perc) + ")";
+  // suma zmeny za deň z ceny a percent (predchádzajúci záver = cena / (1 + zmena))
+  const sumaDna = (cena, perc) => cena - cena / (1 + perc / 100);
   const smer = (x) => (x >= 0 ? "hore" : "dole");
   const cas = (t) => new Date(t * 1000).toLocaleTimeString("sk-SK", { hour: "2-digit", minute: "2-digit" });
   const datum = (t, sRokom) => new Date(t * 1000).toLocaleDateString("sk-SK",
@@ -1042,13 +1044,13 @@
         const pre = u.mimo.typ === "premarket";
         mimo = `<span class="stitok"><span class="dlhe">${pre ? "Premarket" : "Afterhours"}</span><span class="kratke">${pre ? "PRE" : "AH"}</span></span>
                 <span>${cislo(m.cena)}</span>
-                <span class="${smer(u.mimo.zmena)}">${percento(u.mimo.zmena)}</span>`;
+                <span class="${smer(u.mimo.zmena)}">${sumaAPercento(m.cena - hlavna.cena, u.mimo.zmena)}</span>`;
       }
       obsah = `
         <div class="hlavicka"><span class="symbol">${bezpecne(u.skratka)}</span>${odznak}<span class="nazov">${bezpecne(u.nazov)}</span></div>
         <div class="riadok-cien">
           <div class="cena"><b>${cislo(hlavna.cena)}</b><span class="mena">${hlavna.mena}</span>
-            <span class="${smer(u.zmena)}">${percento(u.zmena)}</span></div>
+            <span class="${smer(u.zmena)}">${sumaAPercento(sumaDna(hlavna.cena, u.zmena), u.zmena)}</span></div>
           ${mimo ? `<div class="predlzene">${mimo}</div>` : ""}
         </div>
         ${grafDna(u)}`;
@@ -1096,12 +1098,12 @@
       if (u.mimo) {
         const m = vMene(u.mimo.cena, u.mena);
         mimoCena = `<small><span class="stitok">${u.mimo.typ === "premarket" ? "PRE" : "AH"}</span> ${cislo(m.cena)}</small>`;
-        mimoZmena = `<small class="${smer(u.mimo.zmena)}">${percento(u.mimo.zmena)}</small>`;
+        mimoZmena = `<small class="${smer(u.mimo.zmena)}">${sumaAPercento(m.cena - hlavna.cena, u.mimo.zmena)}</small>`;
       }
       obsah = `
         <div class="r-nazov"><span class="symbol">${bezpecne(u.skratka)}</span><span class="nazov">${bezpecne(u.nazov)}</span></div>
         <div class="r-cena"><b>${cislo(hlavna.cena)}</b><span class="mena"> ${hlavna.mena}</span>${mimoCena}</div>
-        <div class="r-zmena"><span class="odznak ${smer(u.zmena)}">${percento(u.zmena)}</span>${mimoZmena}</div>`;
+        <div class="r-zmena"><span class="odznak ${smer(u.zmena)}">${sumaAPercento(sumaDna(hlavna.cena, u.zmena), u.zmena)}</span>${mimoZmena}</div>`;
     }
     return `<div class="karta riadok${trieda}" role="button" tabindex="0" data-skratka="${s}" aria-label="${s} – otvoriť graf">
       ${obsah}
@@ -1251,8 +1253,6 @@
     document.getElementById("okno-nadpis").textContent = u.skratka;
     document.getElementById("okno-nazov").textContent = u.nazov + (u.burza ? " · " + u.burza : "");
     const c = vMene(u.cena, u.mena);
-    // suma zmeny za deň: z ceny a percent (predchádzajúci záver = cena / (1 + zmena))
-    const sumaDna = c.cena - c.cena / (1 + u.zmena / 100);
     let mimo = "";
     if (u.mimo) {
       const m = vMene(u.mimo.cena, u.mena);
@@ -1261,7 +1261,7 @@
               <span>${cislo(m.cena)}</span><span class="${smer(u.mimo.zmena)}">${sumaAPercento(m.cena - c.cena, u.mimo.zmena)}</span>`;
     }
     document.getElementById("okno-cena").innerHTML =
-      `<b>${cislo(c.cena)}</b><span class="mena">${c.mena}</span><span class="${smer(u.zmena)}">${sumaAPercento(sumaDna, u.zmena)}</span>` +
+      `<b>${cislo(c.cena)}</b><span class="mena">${c.mena}</span><span class="${smer(u.zmena)}">${sumaAPercento(sumaDna(c.cena, u.zmena), u.zmena)}</span>` +
       (mimo ? `<span class="predlzene">${mimo}</span>` : "");
     document.getElementById("okno-odkaz").href = "https://finance.yahoo.com/quote/" + encodeURIComponent(skratka);
     const okno = document.getElementById("okno");
