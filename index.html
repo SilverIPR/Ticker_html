@@ -874,6 +874,9 @@
   // ---- Formátovanie ----
   const cislo = (x) => x.toLocaleString("sk-SK", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const percento = (x) => (x >= 0 ? "+" : "") + cislo(x) + " %";
+  // „+1,19 (+0,80 %)“ – suma zmeny a percentá ako na Yahoo; mena voliteľne za sumou
+  const sumaAPercento = (suma, perc, mena) =>
+    (suma >= 0 ? "+" : "") + cislo(suma) + (mena ? " " + mena : "") + " (" + percento(perc) + ")";
   const smer = (x) => (x >= 0 ? "hore" : "dole");
   const cas = (t) => new Date(t * 1000).toLocaleTimeString("sk-SK", { hour: "2-digit", minute: "2-digit" });
   const datum = (t, sRokom) => new Date(t * 1000).toLocaleDateString("sk-SK",
@@ -1235,14 +1238,17 @@
     document.getElementById("okno-nadpis").textContent = u.skratka;
     document.getElementById("okno-nazov").textContent = u.nazov + (u.burza ? " · " + u.burza : "");
     const c = vMene(u.cena, u.mena);
+    // suma zmeny za deň: z ceny a percent (predchádzajúci záver = cena / (1 + zmena))
+    const sumaDna = c.cena - c.cena / (1 + u.zmena / 100);
     let mimo = "";
     if (u.mimo) {
       const m = vMene(u.mimo.cena, u.mena);
+      // premarket aj afterhours sa počítajú od poslednej ceny bežného obchodovania
       mimo = `<span class="stitok">${u.mimo.typ === "premarket" ? "Premarket" : "Afterhours"}</span>
-              <span>${cislo(m.cena)}</span><span class="${smer(u.mimo.zmena)}">${percento(u.mimo.zmena)}</span>`;
+              <span>${cislo(m.cena)}</span><span class="${smer(u.mimo.zmena)}">${sumaAPercento(m.cena - c.cena, u.mimo.zmena)}</span>`;
     }
     document.getElementById("okno-cena").innerHTML =
-      `<b>${cislo(c.cena)}</b><span class="mena">${c.mena}</span><span class="${smer(u.zmena)}">${percento(u.zmena)}</span>` +
+      `<b>${cislo(c.cena)}</b><span class="mena">${c.mena}</span><span class="${smer(u.zmena)}">${sumaAPercento(sumaDna, u.zmena)}</span>` +
       (mimo ? `<span class="predlzene">${mimo}</span>` : "");
     document.getElementById("okno-odkaz").href = "https://finance.yahoo.com/quote/" + encodeURIComponent(skratka);
     document.getElementById("okno").showModal();
@@ -1470,7 +1476,7 @@
     const zmena = (posledna - zaklad) / zaklad * 100;
     const m = vMene(1, mena).mena;
     suhrn.innerHTML =
-      `<span>Zmena za obdobie: <b class="${smer(zmena)}">${percento(zmena)}</b></span>` +
+      `<span>Zmena za obdobie: <b class="${smer(zmena)}">${sumaAPercento(posledna - zaklad, zmena, m)}</b></span>` +
       `<span>Najnižšia: <b>${cislo(min)} ${m}</b></span>` +
       `<span>Najvyššia: <b>${cislo(max)} ${m}</b></span>`;
   }
