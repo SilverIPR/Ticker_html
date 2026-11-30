@@ -58,6 +58,18 @@ def yahoo(skratka, rozsah, interval, pre_post, ohlc=False):
     return vysledok["meta"], body
 
 
+def predosly_den(skratka, ohlc):
+    """Posledný obchodný deň (bežné obchodovanie + afterhours) – iba počas premarketu."""
+    try:
+        meta, body = yahoo(skratka, "2d", "1m", True, ohlc=ohlc)
+        regular = meta["tradingPeriods"]["regular"][0][0]
+        dnes_pre = meta["tradingPeriods"]["pre"][1][0]
+    except (KeyError, IndexError, TypeError, OSError, ValueError):
+        return None
+    return {"otvorenie": regular["start"], "zatvorenie": regular["end"],
+            "body": [b for b in body if regular["start"] <= b[0] < dnes_pre["start"]]}
+
+
 def dnes(skratka):
     meta, body = yahoo(skratka, "1d", "1m", True)
     zaciatok = meta["currentTradingPeriod"]["regular"]["start"]
@@ -67,7 +79,7 @@ def dnes(skratka):
     vcera = pred_zaverom   # základ pre dnešný deň
 
     # Predĺžené obchodovanie: posledná cena pred otvorením alebo po zatvorení burzy
-    mimo = None
+    mimo = predosly = None
     if body:
         posledny_cas, posledna_cena = body[-1]
         if posledny_cas < zaciatok:
@@ -76,6 +88,7 @@ def dnes(skratka):
             vcera = cena
             mimo = {"typ": "premarket", "cena": posledna_cena,
                     "zmena": (posledna_cena - cena) / cena * 100}
+            predosly = predosly_den(skratka, False)
         elif posledny_cas >= koniec:
             mimo = {"typ": "afterhours", "cena": posledna_cena,
                     "zmena": (posledna_cena - cena) / cena * 100}
@@ -91,7 +104,9 @@ def dnes(skratka):
         "mimo": mimo,
         "otvorenie": zaciatok,
         "zatvorenie": koniec,
+        "premarket": meta["currentTradingPeriod"].get("pre", {}).get("start"),
         "graf": body,
+        "predosly": predosly,
         "cas": int(time.time()),
     }
 
@@ -99,8 +114,11 @@ def dnes(skratka):
 def dlhy_graf(skratka, rozsah):
     interval, _ = ROZSAHY[rozsah]
     meta, body = yahoo(skratka, rozsah, interval, rozsah == "1d", ohlc=True)
+    predosly = None
+    if rozsah == "1d" and body and body[-1][0] < meta["currentTradingPeriod"]["regular"]["start"]:
+        predosly = predosly_den(skratka, True)
     return {"skratka": meta["symbol"], "mena": meta.get("currency", ""),
-            "rozsah": rozsah, "body": body}
+            "rozsah": rozsah, "body": body, "predosly": predosly}
 
 
 def s_pamatou(kluc, sekund, funkcia, skratka):

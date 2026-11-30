@@ -60,6 +60,20 @@ async function yahoo(skratka, rozsah, interval, prePost, pamat, ohlc = false) {
   return { meta: vysledok.meta, body };
 }
 
+// Posledný obchodný deň (bežné obchodovanie + afterhours) – posiela sa iba počas premarketu,
+// aby graf ukázal aj predošlý deň a skok cez noc/víkend (ako TradingView).
+async function predoslyDen(skratka, ohlc) {
+  const { meta, body } = await yahoo(skratka, "2d", "1m", true, 10, ohlc);
+  const obdobia = meta.tradingPeriods;
+  const regular = obdobia?.regular?.[0]?.[0], dnesPre = obdobia?.pre?.[1]?.[0];
+  if (!regular || !dnesPre) return null;
+  return {
+    otvorenie: regular.start,
+    zatvorenie: regular.end,   // pri skrátenom dni (napr. 13:00) správne podľa Yahoo
+    body: body.filter(b => b[0] >= regular.start && b[0] < dnesPre.start),
+  };
+}
+
 async function dnes(skratka) {
   const { meta, body } = await yahoo(skratka, "1d", "1m", true, 10);   // 10 s – stránka sa pýta každých 10 s
   const zaciatok = meta.currentTradingPeriod.regular.start;
@@ -69,7 +83,7 @@ async function dnes(skratka) {
   let vcera = predZaverom;   // základ pre dnešný deň (čiarkovaná čiara, celková zmena, upozornenia)
 
   // Predĺžené obchodovanie: posledná cena pred otvorením alebo po zatvorení burzy
-  let mimo = null;
+  let mimo = null, predosly = null;
   if (body.length) {
     const [poslednyCas, poslednaCena] = body[body.length - 1];
     if (poslednyCas < zaciatok) {
@@ -77,6 +91,7 @@ async function dnes(skratka) {
       // posledného obchodného dňa. Správny základ je posledný záver = cena.
       vcera = cena;
       mimo = { typ: "premarket", cena: poslednaCena, zmena: (poslednaCena - cena) / cena * 100 };
+      predosly = await predoslyDen(skratka, false).catch(() => null);
     } else if (poslednyCas >= koniec) {
       mimo = { typ: "afterhours", cena: poslednaCena, zmena: (poslednaCena - cena) / cena * 100 };
     }
@@ -93,7 +108,9 @@ async function dnes(skratka) {
     mimo,
     otvorenie: zaciatok,
     zatvorenie: koniec,
+    premarket: meta.currentTradingPeriod.pre?.start ?? null,   // začiatok dnešného premarketu
     graf: body,
+    predosly,   // iba počas premarketu: posledný obchodný deň
     cas: Math.floor(Date.now() / 1000),
   };
 }
@@ -101,7 +118,12 @@ async function dnes(skratka) {
 async function dlhyGraf(skratka, rozsah) {
   const [interval, pamat] = ROZSAHY[rozsah];
   const { meta, body } = await yahoo(skratka, rozsah, interval, rozsah === "1d", pamat, true);
-  return { skratka: meta.symbol, mena: meta.currency || "", rozsah, body };
+  let predosly = null;
+  // deň počas premarketu: pridáme aj posledný obchodný deň (so sviečkami)
+  if (rozsah === "1d" && body.length && body[body.length - 1][0] < meta.currentTradingPeriod.regular.start) {
+    predosly = await predoslyDen(skratka, true).catch(() => null);
+  }
+  return { skratka: meta.symbol, mena: meta.currency || "", rozsah, body, predosly };
 }
 
 // Vyhľadanie podľa názvu – iba akcie, ETF a indexy (nie futures a opcie)
