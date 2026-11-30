@@ -581,7 +581,8 @@
     <ul>
       <li><b>Yahoo Finance</b> – všetky ceny, grafy, vyhľadávanie aj prehľad trhu. Prehliadač nesmie čítať Yahoo priamo,
         preto sa pýta cez vlastného <b>prostredníka (Cloudflare Worker)</b>, ktorý údaje z Yahoo prepošle.</li>
-      <li>Ceny sa <b>obnovujú každú minútu</b>. Yahoo ich zvyčajne posiela takmer v reálnom čase, niekedy však môžu meškať.</li>
+      <li>Ceny sa <b>obnovujú každých 10 sekúnd</b>, ale iba keď je stránka na obrazovke (v pozadí sa nič nesťahuje).
+        Yahoo ich zvyčajne posiela takmer v reálnom čase, niekedy však môžu meškať.</li>
       <li>Kurz USD → EUR je tiež z Yahoo (EUR=X).</li>
       <li>Stránka slúži na prehľad, <b>nie je to investičné odporúčanie</b>.</li>
     </ul>
@@ -709,7 +710,8 @@
 
 <script>
   const ZACIATOCNY_ZOZNAM = ["KO", "MCD", "JPM", "DIS", "NKE", "IBM"];
-  const OBNOVIT_KAZDYCH_MS = 60 * 1000;
+  const OBNOVIT_KAZDYCH_MS = 10 * 1000;   // ceny (iba keď je stránka na obrazovke)
+  const SYNC_KAZDYCH_MS = 60 * 1000;      // synchronizácia zoznamu
   // Odkiaľ brať ceny: na GitHub Pages z Cloudflare Workera, na počítači zo server.py
   const ADRESA_DAT = location.hostname.endsWith("github.io")
     ? "https://ticker.krasnan-ipr.workers.dev/"
@@ -903,8 +905,17 @@
     return odpoved.json();
   }
 
+  let obnovaBezi = false;
   async function obnov() {
     if (zoznam.length === 0) { nakresli(); return; }
+    // Iba keď je stránka na obrazovke (v pozadí zbytočne nemíňame požiadavky)
+    // a nikdy dve obnovy naraz (pri pomalom spojení by sa hromadili)
+    if (document.hidden || obnovaBezi) return;
+    obnovaBezi = true;
+    try { await obnovCeny(); } finally { obnovaBezi = false; }
+  }
+
+  async function obnovCeny() {
     // Okrem akcií si vypýtame aj kurzy mien na EUR (napr. USDEUR=X)
     const meny = new Set(Object.values(udaje).map(u => u.mena).filter(m => m && m !== "EUR"));
     if (meny.size === 0) meny.add("USD");
@@ -934,6 +945,8 @@
     }
     nakresli();
     skontrolujUpozornenia();
+    // otvorený detail dňa (čiara) prekreslíme novými cenami; sviečky a dlhšie obdobia ostávajú
+    if (otvorena && aktualnyRozsah === "1d" && !sviecky()) otvorDetail(otvorena, "1d");
   }
 
   // ---- Stav burzy ----
@@ -1251,7 +1264,8 @@
       `<b>${cislo(c.cena)}</b><span class="mena">${c.mena}</span><span class="${smer(u.zmena)}">${sumaAPercento(sumaDna, u.zmena)}</span>` +
       (mimo ? `<span class="predlzene">${mimo}</span>` : "");
     document.getElementById("okno-odkaz").href = "https://finance.yahoo.com/quote/" + encodeURIComponent(skratka);
-    document.getElementById("okno").showModal();
+    const okno = document.getElementById("okno");
+    if (!okno.open) okno.showModal();   // pri prekreslení už otvoreného okna iba obnovíme obsah
     zobrazRozsah(rozsah);
   }
 
@@ -1939,8 +1953,9 @@
   // synchronizácia: hneď, potom každú minútu a vždy po návrate do aplikácie
   ukazStavSync();
   synchronizuj();
-  setInterval(synchronizuj, OBNOVIT_KAZDYCH_MS);
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) synchronizuj(); });
+  setInterval(synchronizuj, SYNC_KAZDYCH_MS);
+  // po návrate na stránku hneď čerstvé ceny aj zoznam
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) { obnov(); synchronizuj(); } });
 </script>
 </body>
 </html>

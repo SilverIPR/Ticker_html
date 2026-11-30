@@ -208,7 +208,7 @@ def odpovedz(parametre):
     for s in parametre.get("s", [""])[0].upper().split(","):
         if SKRATKA.fullmatch(s) and s not in skratky:
             skratky.append(s)
-    return [s_pamatou(s, 60, lambda s=s: dnes(s), s) for s in skratky[:MAX_SKRATIEK]]
+    return [s_pamatou(s, 10, lambda s=s: dnes(s), s) for s in skratky[:MAX_SKRATIEK]]
 
 
 class Obsluha(SimpleHTTPRequestHandler):

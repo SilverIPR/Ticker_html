@@ -61,7 +61,7 @@ async function yahoo(skratka, rozsah, interval, prePost, pamat, ohlc = false) {
 }
 
 async function dnes(skratka) {
-  const { meta, body } = await yahoo(skratka, "1d", "1m", true, 60);
+  const { meta, body } = await yahoo(skratka, "1d", "1m", true, 10);   // 10 s – stránka sa pýta každých 10 s
   const zaciatok = meta.currentTradingPeriod.regular.start;
   const koniec = meta.currentTradingPeriod.regular.end;
   const cena = meta.regularMarketPrice;   // posledná cena bežného obchodovania (pred otvorením = posledný záver)

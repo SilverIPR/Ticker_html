@@ -11,7 +11,7 @@
  * Robí to isté ako server.py – ten slúži iba na skúšanie na počítači.
  */
 
-const PAMAT_SEKUND = 60;          // tú istú akciu sa Yahoo pýtame najviac raz za minútu
+const PAMAT_SEKUND = 10;          // tú istú akciu sa Yahoo pýtame najviac raz za 10 sekúnd
 const MAX_SKRATIEK = 30;
 const POVOLENE_STRANKY = [        // odkiaľ sa stránka môže pýtať
     'https://silveripr.github.io',
