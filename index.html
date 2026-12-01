@@ -3,6 +3,10 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- Bezpečnosť: skripty, obrázky a štýly iba z tejto stránky, údaje iba z Workera (alebo lokálneho servera).
+     Ak by sa do stránky dostal cudzí kód, nestiahne ďalší skript ani nepošle údaje inam. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://ticker.krasnan-ipr.workers.dev; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#ffffff">
 <link rel="icon" href="ikona.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="ikona-192.png">
@@ -900,7 +904,8 @@
   let kurzy = {};   // mena -> koľko EUR stojí 1 jednotka (napr. USD -> 0,91)
 
   // ---- Formátovanie ----
-  const cislo = (x) => x.toLocaleString("sk-SK", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  // Number(…): keby prišiel namiesto čísla text, nevložíme ho do stránky ako HTML
+  const cislo = (x) => Number(x).toLocaleString("sk-SK", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const percento = (x) => (x >= 0 ? "+" : "") + cislo(x) + " %";
   // „+1,19 (+0,80 %)“ – suma zmeny a percentá ako na Yahoo; mena voliteľne za sumou
   const sumaAPercento = (suma, perc, mena) =>
@@ -937,7 +942,8 @@
     if (nastavenia.mena === "EUR" && mena !== "EUR" && kurzy[mena]) {
       return { cena: cena * kurzy[mena], mena: "EUR" };
     }
-    return { cena, mena };
+    // mena sa vkladá do stránky – povolíme iba 3 písmená (USD, EUR …), nič iné
+    return { cena, mena: /^[A-Za-z]{3}$/.test(mena) ? mena : "" };
   }
 
   // Celková zmena od včerajšieho zatvorenia vrátane premarketu / afterhours

@@ -52,6 +52,10 @@ $priecinok_pamate = __DIR__ . '/pamat';
 if (!is_dir($priecinok_pamate)) {
     @mkdir($priecinok_pamate, 0755);
 }
+// Priečinok s pamäťou (aj so synchronizovanými zoznamami) nesmie byť čitateľný z internetu
+if (!is_file($priecinok_pamate . '/.htaccess')) {
+    @file_put_contents($priecinok_pamate . '/.htaccess', "Require all denied\nDeny from all\n");
+}
 
 // $ako_graf = true: body [čas, záver, otvorenie, najvyššia, najnižšia] pre sviečkový graf
 function stiahni_z_yahoo(string $skratka, string $rozsah = '1d', bool $ako_graf = false): array
@@ -171,6 +175,10 @@ if (isset($_GET['sync'])) {
     }
     $subor = $priecinok_pamate . '/sync_' . hash('sha256', $kod) . '.json';
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+        if (!in_array($povod, POVOLENE_STRANKY, true)) {   // ukladať smie iba naša stránka
+            echo json_encode(['chyba' => 'nepovolený pôvod']);
+            exit;
+        }
         $data = json_decode((string) file_get_contents('php://input', false, null, 0, 10000), true);
         $zoznam = $data['zoznam'] ?? null;
         $dobre = is_array($zoznam) && count($zoznam) <= 100;

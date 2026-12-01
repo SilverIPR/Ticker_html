@@ -194,6 +194,8 @@ async function synchronizacia(request, env, kod) {
   if (!KOD_SYNC.test(kod)) return { chyba: "zlý kód" };
   const kluc = await klucSync(kod);
   if (request.method === "POST") {
+    // ukladať smie iba naša stránka (iná webstránka by inak mohla zapisovať cez prehliadač návštevníka)
+    if (!POVOLENE_STRANKY.includes(request.headers.get("Origin"))) return { chyba: "nepovolený pôvod" };
     let data;
     try { data = JSON.parse(await request.text()); } catch (e) { return { chyba: "zlé údaje" }; }
     const zoznam = Array.isArray(data?.zoznam) ? data.zoznam : null;

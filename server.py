@@ -248,6 +248,10 @@ class Obsluha(SimpleHTTPRequestHandler):
         if not adresa.path.endswith("/yahoo.php") or "sync" not in parametre:
             self.send_error(404)
             return
+        # ukladať smie iba táto stránka (nie iná webstránka cez prehliadač)
+        if self.headers.get("Origin") not in (None, f"http://localhost:{PORT}", f"http://127.0.0.1:{PORT}"):
+            self.send_error(403)
+            return
         dlzka = min(int(self.headers.get("Content-Length") or 0), 10000)
         telo = self.rfile.read(dlzka).decode("utf-8", "replace")
         vystup = json.dumps(synchronizacia(parametre["sync"][0], telo)).encode("utf-8")
