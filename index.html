@@ -196,12 +196,13 @@
   }
   /* presúvanie podržaním: bez označovania textu a bez ponuky pri dlhom podržaní */
   #mriezka .karta { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  /* chytená karta: nad ostatnými, s tieňom; jej polohu (transform) riadi prst */
   .karta.presuvana {
-    position: relative; z-index: 5; transform: scale(1.03);
-    box-shadow: 0 12px 32px var(--tien); outline: 2px solid var(--akcent); outline-offset: -1px;
-    transition: transform 0.12s, box-shadow 0.12s;
+    position: relative; z-index: 5; cursor: grabbing;
+    box-shadow: 0 14px 36px var(--tien); outline: 2px solid var(--akcent); outline-offset: -1px;
   }
-  .mriezka.presuva-sa .karta:not(.presuvana) { opacity: 0.85; }
+  .mriezka .karta { transition: opacity 0.15s; }
+  .mriezka.presuva-sa .karta:not(.presuvana) { opacity: 0.8; }
   .karta.pozor-hore { border-color: var(--rast); box-shadow: inset 0 0 0 1px var(--rast); }
   .karta.pozor-dole { border-color: var(--pokles); box-shadow: inset 0 0 0 1px var(--pokles); }
   .hlavicka { display: flex; align-items: baseline; gap: 8px; padding-right: 36px; min-width: 0; }
@@ -1806,24 +1807,62 @@
       setTimeout(() => { if (spravaEl.textContent.startsWith("Presúvať")) spravaEl.textContent = ""; }, 4000);
       return;
     }
-    presuvanie = { karta, idPrsta };
+    // kde v karte je prst – karta potom drží pod prstom presne toto miesto
+    const r = karta.getBoundingClientRect();
+    presuvanie = { karta, idPrsta, dx: x - r.left, dy: y - r.top, pustena: false };
     poslednaPoloha = { x, y };
+    karta.style.transition = "none";   // za prstom bez oneskorenia
     karta.classList.add("presuvana");
     mriezka.classList.add("presuva-sa");
     if (navigator.vibrate) navigator.vibrate(30);
     posunOkraja = requestAnimationFrame(posunPriOkraji);
   }
 
-  // Karta ide za prstom: keď je prst nad inou kartou, presunieme ju pred/za ňu
+  const ANIMACIA_MS = 200;
+  // Poloha karty v rozložení (bez animačného posunu) – podľa nej sa určuje cieľ, aby karty
+  // počas animácie „neutekali“ spod prsta a nepreskakovali tam a späť
+  function rozlozenie(el) {
+    const r = el.getBoundingClientRect();
+    const t = getComputedStyle(el).transform;
+    const m = t && t !== "none" ? new DOMMatrixReadOnly(t) : { m41: 0, m42: 0 };
+    return { left: r.left - m.m41, top: r.top - m.m42, right: r.right - m.m41, bottom: r.bottom - m.m42 };
+  }
+
+  // Presúvaná karta ide presne za prstom
+  function sledujPrst() {
+    const { karta, dx, dy } = presuvanie;
+    const r = rozlozenie(karta);
+    karta.style.transform = `translate(${poslednaPoloha.x - dx - r.left}px, ${poslednaPoloha.y - dy - r.top}px)`;
+  }
+
+  // Keď je prst nad miestom inej karty, presúvaná karta si s ňou vymení miesto.
+  // Ostatné karty sa na nové miesto plynulo presunú (technika FLIP: zapamätať – presunúť – animovať).
   function presunNa(x, y) {
     const karta = presuvanie.karta;
-    karta.style.pointerEvents = "none";   // aby elementFromPoint našiel kartu POD prstom
-    const ciel = document.elementFromPoint(x, y)?.closest("#mriezka .karta");
-    karta.style.pointerEvents = "";
-    if (!ciel || ciel === karta) return;
-    const karty = [...mriezka.querySelectorAll(".karta")];
-    if (karty.indexOf(ciel) > karty.indexOf(karta)) ciel.after(karta);
-    else ciel.before(karta);
+    const ostatne = [...mriezka.querySelectorAll(".karta")].filter(k => k !== karta);
+    const ciel = ostatne.find(k => {
+      const r = rozlozenie(k);
+      return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+    });
+    if (ciel) {
+      const predtym = new Map(ostatne.map(k => [k, k.getBoundingClientRect()]));
+      const karty = [...mriezka.querySelectorAll(".karta")];
+      if (karty.indexOf(ciel) > karty.indexOf(karta)) ciel.after(karta);
+      else ciel.before(karta);
+      for (const k of ostatne) {
+        const stare = predtym.get(k);
+        k.style.transition = "none";
+        k.style.transform = "";
+        const nove = k.getBoundingClientRect();
+        const posunX = stare.left - nove.left, posunY = stare.top - nove.top;
+        if (!posunX && !posunY) continue;
+        k.style.transform = `translate(${posunX}px, ${posunY}px)`;   // ešte na starom mieste …
+        k.getBoundingClientRect();                                   // (prehliadač si to zapíše)
+        k.style.transition = `transform ${ANIMACIA_MS}ms ease`;
+        k.style.transform = "";                                      // … a plynulo na nové
+      }
+    }
+    sledujPrst();
   }
 
   // Pri hornom/dolnom okraji obrazovky sa stránka sama posúva, aby sa dalo presunúť aj ďaleko
@@ -1838,7 +1877,7 @@
   addEventListener("pointermove", (e) => {
     if (cakanie && e.pointerId === cakanie.idPrsta &&
         Math.hypot(e.clientX - cakanie.x, e.clientY - cakanie.y) > 10) zrusCakanie();   // posúva stránku
-    if (presuvanie && e.pointerId === presuvanie.idPrsta) {
+    if (presuvanie && !presuvanie.pustena && e.pointerId === presuvanie.idPrsta) {
       poslednaPoloha = { x: e.clientX, y: e.clientY };
       presunNa(e.clientX, e.clientY);
     }
@@ -1850,17 +1889,24 @@
 
   function pustKartu(e) {
     if (cakanie && e.pointerId === cakanie.idPrsta) zrusCakanie();
-    if (!presuvanie || e.pointerId !== presuvanie.idPrsta) return;
+    if (!presuvanie || presuvanie.pustena || e.pointerId !== presuvanie.idPrsta) return;
+    presuvanie.pustena = true;
     cancelAnimationFrame(posunOkraja);
-    presuvanie.karta.classList.remove("presuvana");
+    const karta = presuvanie.karta;
+    // karta plynulo „zapadne“ na svoje miesto
+    karta.style.transition = `transform ${ANIMACIA_MS}ms ease`;
+    karta.style.transform = "";
     mriezka.classList.remove("presuva-sa");
-    presuvanie = null;
     koniecPresunu = Date.now();
-    // nové poradie podľa kariet na obrazovke
+    // nové poradie podľa kariet na obrazovke – uložíme hneď, prekreslíme až po animácii
     const nove = [...mriezka.querySelectorAll(".karta")].map(k => k.dataset.skratka).filter(s => zoznam.includes(s));
     const zmenene = JSON.stringify(nove) !== JSON.stringify(zoznam) && nove.length === zoznam.length;
     if (zmenene) { zoznam = nove; ulozZoznam(); }
-    if (zmenene || nakreslitPoPresune) { nakreslitPoPresune = false; nakresli(); }
+    setTimeout(() => {
+      karta.classList.remove("presuvana");
+      presuvanie = null;
+      if (zmenene || nakreslitPoPresune) { nakreslitPoPresune = false; nakresli(); }
+    }, ANIMACIA_MS);
   }
   addEventListener("pointerup", pustKartu);
   addEventListener("pointercancel", pustKartu);
