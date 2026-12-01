@@ -194,6 +194,14 @@
     border-radius: 12px;
     cursor: pointer;
   }
+  /* presúvanie podržaním: bez označovania textu a bez ponuky pri dlhom podržaní */
+  #mriezka .karta { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  .karta.presuvana {
+    position: relative; z-index: 5; transform: scale(1.03);
+    box-shadow: 0 12px 32px var(--tien); outline: 2px solid var(--akcent); outline-offset: -1px;
+    transition: transform 0.12s, box-shadow 0.12s;
+  }
+  .mriezka.presuva-sa .karta:not(.presuvana) { opacity: 0.85; }
   .karta.pozor-hore { border-color: var(--rast); box-shadow: inset 0 0 0 1px var(--rast); }
   .karta.pozor-dole { border-color: var(--pokles); box-shadow: inset 0 0 0 1px var(--pokles); }
   .hlavicka { display: flex; align-items: baseline; gap: 8px; padding-right: 36px; min-width: 0; }
@@ -622,6 +630,8 @@
         (zelený pri raste, červený pri poklese).</li>
       <li><b>▦ Karty / ☰ Riadky</b> – karty s grafom alebo kompaktné riadky bez grafov.</li>
       <li><b>×</b> odoberie akciu, <b>ťuknutie na kartu</b> otvorí detail.</li>
+      <li><b>Zmena poradia:</b> pri zoradení „moje poradie“ <b>podrž prst</b> na karte (asi pol sekundy, mobil krátko zavibruje)
+        a bez zdvihnutia ju posuň na nové miesto. Na počítači podrž tlačidlo myši. Pri okraji obrazovky sa stránka posúva sama.</li>
     </ul>
 
     <h3>Detail (dlhší graf)</h3>
@@ -1196,6 +1206,8 @@
   }
 
   function nakresli() {
+    // počas presúvania karty prstom neprekresľujeme (obnova cien by kartu „vytrhla“ z prsta)
+    if (presuvanie) { nakreslitPoPresune = true; return; }
     const mriezka = document.getElementById("mriezka");
     const riadky = nastavenia.zobrazenie === "riadky";
     mriezka.classList.toggle("riadky", riadky);
@@ -1754,7 +1766,8 @@
       return;
     }
     const k = e.target.closest(".karta");
-    if (k && Date.now() - zatvoreneO > 500) otvorDetail(k.dataset.skratka);
+    // po presunutí karty prst „ťukne“ aj na kartu – detail vtedy neotvárame
+    if (k && Date.now() - zatvoreneO > 500 && Date.now() - koniecPresunu > 500) otvorDetail(k.dataset.skratka);
   });
   mriezka.addEventListener("keydown", (e) => {
     const k = e.target.closest(".karta");
@@ -1763,6 +1776,94 @@
       otvorDetail(k.dataset.skratka);
     }
   });
+
+  // ---- Presúvanie kariet podržaním prsta (alebo myši) – iba pri zoradení „moje poradie“ ----
+  // Podržanie ~0,45 s bez pohybu → karta sa „chytí“; potom ide za prstom a ostatné uhnú.
+  // Pohyb prsta pred chytením = obyčajné posúvanie stránky (nič nepresúvame).
+  var presuvanie = null;          // { karta, idPrsta } počas presúvania
+  var nakreslitPoPresune = false; // obnova cien prišla počas presúvania → prekresliť po pustení
+  var koniecPresunu = 0;
+  let cakanie = null;             // { casovac, x, y, karta, idPrsta } počas podržania pred chytením
+  let poslednaPoloha = null, posunOkraja = 0;
+
+  function zrusCakanie() { if (cakanie) { clearTimeout(cakanie.casovac); cakanie = null; } }
+
+  mriezka.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0 || presuvanie) return;
+    const karta = e.target.closest(".karta");
+    if (!karta || e.target.closest(".odober")) return;
+    zrusCakanie();
+    cakanie = {
+      x: e.clientX, y: e.clientY, karta, idPrsta: e.pointerId,
+      casovac: setTimeout(() => chytKartu(karta, e.pointerId, e.clientX, e.clientY), 450),
+    };
+  });
+
+  function chytKartu(karta, idPrsta, x, y) {
+    cakanie = null;
+    if (nastavenia.zoradenie !== "moje") {
+      spravaEl.textContent = "Presúvať karty sa dá iba pri zoradení „moje poradie“.";
+      setTimeout(() => { if (spravaEl.textContent.startsWith("Presúvať")) spravaEl.textContent = ""; }, 4000);
+      return;
+    }
+    presuvanie = { karta, idPrsta };
+    poslednaPoloha = { x, y };
+    karta.classList.add("presuvana");
+    mriezka.classList.add("presuva-sa");
+    if (navigator.vibrate) navigator.vibrate(30);
+    posunOkraja = requestAnimationFrame(posunPriOkraji);
+  }
+
+  // Karta ide za prstom: keď je prst nad inou kartou, presunieme ju pred/za ňu
+  function presunNa(x, y) {
+    const karta = presuvanie.karta;
+    karta.style.pointerEvents = "none";   // aby elementFromPoint našiel kartu POD prstom
+    const ciel = document.elementFromPoint(x, y)?.closest("#mriezka .karta");
+    karta.style.pointerEvents = "";
+    if (!ciel || ciel === karta) return;
+    const karty = [...mriezka.querySelectorAll(".karta")];
+    if (karty.indexOf(ciel) > karty.indexOf(karta)) ciel.after(karta);
+    else ciel.before(karta);
+  }
+
+  // Pri hornom/dolnom okraji obrazovky sa stránka sama posúva, aby sa dalo presunúť aj ďaleko
+  function posunPriOkraji() {
+    if (!presuvanie) return;
+    const okraj = 70, y = poslednaPoloha.y;
+    const rychlost = y < okraj ? -(okraj - y) / 4 : y > innerHeight - okraj ? (y - (innerHeight - okraj)) / 4 : 0;
+    if (rychlost) { scrollBy(0, rychlost); presunNa(poslednaPoloha.x, poslednaPoloha.y); }
+    posunOkraja = requestAnimationFrame(posunPriOkraji);
+  }
+
+  addEventListener("pointermove", (e) => {
+    if (cakanie && e.pointerId === cakanie.idPrsta &&
+        Math.hypot(e.clientX - cakanie.x, e.clientY - cakanie.y) > 10) zrusCakanie();   // posúva stránku
+    if (presuvanie && e.pointerId === presuvanie.idPrsta) {
+      poslednaPoloha = { x: e.clientX, y: e.clientY };
+      presunNa(e.clientX, e.clientY);
+    }
+  });
+  // Počas presúvania nesmie prehliadač posúvať stránku prstom (inak by presúvanie zrušil)
+  addEventListener("touchmove", (e) => { if (presuvanie) e.preventDefault(); }, { passive: false });
+  // Podržanie prsta v mobile inak otvorí ponuku (kopírovať, vyhľadať …)
+  mriezka.addEventListener("contextmenu", (e) => { if (cakanie || presuvanie) e.preventDefault(); });
+
+  function pustKartu(e) {
+    if (cakanie && e.pointerId === cakanie.idPrsta) zrusCakanie();
+    if (!presuvanie || e.pointerId !== presuvanie.idPrsta) return;
+    cancelAnimationFrame(posunOkraja);
+    presuvanie.karta.classList.remove("presuvana");
+    mriezka.classList.remove("presuva-sa");
+    presuvanie = null;
+    koniecPresunu = Date.now();
+    // nové poradie podľa kariet na obrazovke
+    const nove = [...mriezka.querySelectorAll(".karta")].map(k => k.dataset.skratka).filter(s => zoznam.includes(s));
+    const zmenene = JSON.stringify(nove) !== JSON.stringify(zoznam) && nove.length === zoznam.length;
+    if (zmenene) { zoznam = nove; ulozZoznam(); }
+    if (zmenene || nakreslitPoPresune) { nakreslitPoPresune = false; nakresli(); }
+  }
+  addEventListener("pointerup", pustKartu);
+  addEventListener("pointercancel", pustKartu);
 
   // ---- Nastavenia: zoradenie, mena, prah upozornenia ----
   function ulozNastavenia() {
