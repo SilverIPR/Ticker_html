@@ -493,6 +493,17 @@
   .r-cena small, .r-zmena small, .objem-text, .vcera-napis, .os, #aktualizovane { font-weight: 600; }
   .velky-graf text { font-weight: 600; }
   .velky-graf text.stitok-ceny { fill: #fff; font-weight: 700; }   /* štítok aktuálnej ceny na osi */
+
+  /* Zvislá os a štítok aktuálnej ceny pri malom grafe na karte – vpravo vedľa grafu */
+  .karta .minigraf, .karta .os { margin-right: 52px; }
+  .os-cena, .stitok-karta {
+    position: absolute; left: calc(100% + 4px); transform: translateY(-50%);
+    white-space: nowrap; pointer-events: none; font-variant-numeric: tabular-nums;
+  }
+  .os-cena { font-size: 0.62rem; font-weight: 600; color: var(--tlmene); }
+  .stitok-karta { left: calc(100% + 2px); font-size: 0.66rem; font-weight: 700; color: #fff; padding: 1px 4px; border-radius: 3px; }
+  .stitok-karta.rast { background: var(--rast); }
+  .stitok-karta.pokles { background: var(--pokles); }
 </style>
 </head>
 <body>
@@ -1066,6 +1077,20 @@
                               : koniecPred + medzera + (Math.max(t, dnesOd) - dnesOd) * naSekundu;
     return { x, t0: pOd, pDo, hranica: koniecPred + medzera / 2, sekund };
   }
+  // Zvislá os s okrúhlymi cenami ako na TradingView (napr. 130 · 140 · 150 alebo 95,5 · 96 · 96,5):
+  // krok je 1, 2, 2,5 alebo 5 × 10ⁿ, os začína a končí na násobku kroku
+  function okruhlaOs(min, max, useky) {
+    const hrubyKrok = (max - min || Math.abs(max) * 0.02 || 1) / useky;
+    const rad = Math.pow(10, Math.floor(Math.log10(hrubyKrok)));
+    const krok = [1, 2, 2.5, 5, 10].map(n => n * rad).find(k => k >= hrubyKrok * 0.999);
+    const od = Math.floor(min / krok) * krok, po = Math.ceil(max / krok) * krok;
+    const desatinne = Math.min(2, (String(+krok.toFixed(6)).split(".")[1] || "").length);
+    const ceny = [];
+    for (let i = 0; od + i * krok <= po + krok / 1000; i++) ceny.push(+(od + i * krok).toFixed(6));
+    const text = (c) => c.toLocaleString("sk-SK", { minimumFractionDigits: desatinne, maximumFractionDigits: desatinne });
+    return { od, po, ceny, text };
+  }
+
   // Počas premarketu (dnes ešte nie sú body bežného obchodovania) pridáme pred dnešok
   // afterhours posledného obchodného dňa – nie celý deň, iba čas po jeho zatvorení
   function predoslyPreGraf(predosly, dnesBody, otvorenie) {
@@ -1085,11 +1110,17 @@
     const t1 = Math.max(body[body.length - 1][0], u.zatvorenie);
     const os = osDna(pred, dnesOd, t1, 0, S);
     const x = os.x, t0 = os.t0;
-    const hodnoty = body.map(b => b[1]).concat([u.vcera]);
-    const min = Math.min(...hodnoty), max = Math.max(...hodnoty);
-    const y = (c) => V - P - (c - min) / (max - min || 1) * (V - 2 * P);
+    // ceny v zobrazenej mene (USD alebo prepočet na EUR) – os má okrúhle čísla v tejto mene
+    const zobr = (c) => vMene(c, u.mena).cena;
+    const hodnoty = body.map(b => zobr(b[1])).concat([zobr(u.vcera)]);
+    const osCien = okruhlaOs(Math.min(...hodnoty), Math.max(...hodnoty), 2);
+    const yz = (c) => V - P - (c - osCien.od) / (osCien.po - osCien.od || 1) * (V - 2 * P);
+    const y = (c) => yz(zobr(c));
 
     let svg = `<svg viewBox="0 0 ${S} ${V}" preserveAspectRatio="none" aria-hidden="true">`;
+    for (const c of osCien.ceny) {   // jemné vodorovné čiary pri cenách na osi
+      svg += `<line x1="0" x2="${S}" y1="${yz(c)}" y2="${yz(c)}" stroke="var(--okraj)" vector-effect="non-scaling-stroke"/>`;
+    }
     const podklad = (od, po) => x(po) - x(od) > 0.5
       ? `<rect x="${x(od)}" y="0" width="${x(po) - x(od)}" height="${V}" fill="var(--jemne)"/>` : "";
     if (pred) svg += podklad(os.t0, os.pDo);   // afterhours posledného obchodného dňa
@@ -1144,7 +1175,14 @@
     if (pred) vnutri.push({ p: os.hranica / S * 100, text: cas(dnesOd) });
     if (u.otvorenie > dnesOd && u.otvorenie < t1) vnutri.push({ p: p(u.otvorenie), text: "otv. " + cas(u.otvorenie) });
     if (u.zatvorenie > dnesOd && u.zatvorenie < t1) vnutri.push({ p: p(u.zatvorenie), text: "zatv. " + cas(u.zatvorenie) });
-    return `<div class="minigraf"><div class="plocha">${svg}</svg>${vcera}</div>${napisy}</div>` +
+    // Zvislá os vpravo vedľa grafu (okrúhle ceny) a štítok aktuálnej ceny vo farbe grafu.
+    // Sú to HTML popisy, nie text v SVG – graf sa roztiahne na šírku karty a písmo v ňom by sa skrivilo.
+    const cenaTeraz = zobr(posledna);
+    const pTeraz = Math.min(Math.max(yz(cenaTeraz) / V * 100, 7), 93);
+    const popisyOsi = osCien.ceny.filter(c => Math.abs(yz(c) / V * 100 - pTeraz) > 12)   // pod štítkom nie
+      .map(c => `<span class="os-cena" style="top:${yz(c) / V * 100}%">${osCien.text(c)}</span>`).join("");
+    const stitok = `<span class="stitok-karta ${posledna >= u.vcera ? "rast" : "pokles"}" style="top:${pTeraz}%">${cislo(cenaTeraz)}</span>`;
+    return `<div class="minigraf"><div class="plocha">${svg}</svg>${vcera}${popisyOsi}${stitok}</div>${napisy}</div>` +
       casovaOs(cas(t0), cas(t1), vnutri);
   }
 
@@ -1594,17 +1632,9 @@
     const zVcera = vcera !== null ? [prepocet(vcera)] : [];
     const vsetkyCeny = sv ? sv.flatMap(s => [s.h, s.l]) : ceny;
     const min = Math.min(...vsetkyCeny, ...zVcera), max = Math.max(...vsetkyCeny, ...zVcera);
-    // Zvislá os s okrúhlymi cenami ako na TradingView (napr. 130 · 140 · 150 alebo 95,5 · 96 · 96,5):
-    // krok je 1, 2, 2,5 alebo 5 × 10ⁿ, aby bolo na osi asi 4 – 7 čísel
-    const useky = V > 420 ? 6 : 4;
-    const hrubyKrok = (max - min || Math.abs(max) * 0.02 || 1) / useky;
-    const rad = Math.pow(10, Math.floor(Math.log10(hrubyKrok)));
-    const krokOsi = [1, 2, 2.5, 5, 10].map(n => n * rad).find(k => k >= hrubyKrok * 0.999);
-    const osMin = Math.floor(min / krokOsi) * krokOsi, osMax = Math.ceil(max / krokOsi) * krokOsi;
-    const desatinne = Math.min(2, (String(+krokOsi.toFixed(6)).split(".")[1] || "").length);
-    const cisloOsi = (c) => c.toLocaleString("sk-SK", { minimumFractionDigits: desatinne, maximumFractionDigits: desatinne });
-    const cenyNaOsi = [];
-    for (let i = 0; osMin + i * krokOsi <= osMax + krokOsi / 1000; i++) cenyNaOsi.push(+(osMin + i * krokOsi).toFixed(6));
+    // Zvislá os s okrúhlymi cenami (na vysokom grafe viac čísel)
+    const osCien = okruhlaOs(min, max, V > 420 ? 6 : 4);
+    const osMin = osCien.od, osMax = osCien.po, cenyNaOsi = osCien.ceny, cisloOsi = osCien.text;
     const cenaTeraz = ceny[ceny.length - 1];
     // pravý okraj na šírku najdlhšej ceny na osi alebo štítku aktuálnej ceny (6 px medzera + text + rezerva)
     const L = 8, H = 20, D = 26;   // okraje
