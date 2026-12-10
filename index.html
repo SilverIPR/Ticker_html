@@ -1275,7 +1275,8 @@
           nadpis = `${s} ${smer > 0 ? "▲" : "▼"} ${percento(celkom)}`;
           text = `${popisCeny} (prekročené ${znak(hranica)}${Math.abs(hranica)} %)`;
         }
-        if (!pushStav.aktivny) ukazOznamenie(nadpis, text, s, smer);   // pri push ho pošle Worker
+        // značka rovnaká ako vo Workeri – keby prišlo to isté oznámenie aj ako push, iba ho nahradí
+        if (!pushStav.aktivny) ukazOznamenie(nadpis, text, `${s}|${hranica}${otocka ? "|o" : ""}`, smer);   // pri push ho pošle Worker
         oznamene[kluc] = { uroven: nova, smer };
         if (smer < 0 && celkom < 0 && stav.uroven > 0) oznamene[klucOtocky] = 1;   // otočka do mínusu už je v tomto oznámení
       }
@@ -1285,7 +1286,7 @@
       if (celkom < 0 && bolaVPluse && !oznamene[klucOtocky]) {
         oznamene[klucOtocky] = 1;
         if (!pushStav.aktivny) ukazOznamenie(`${s} ↘ otočka do mínusu ${percento(celkom)}`,
-                      `${popisCeny} – dnes bola v pluse, teraz klesá pod včerajšiu cenu`, s + "-otocka", -1);
+                      `${popisCeny} – dnes bola v pluse, teraz klesá pod včerajšiu cenu`, `${s}|otocka`, -1);
       }
     }
     // záznamy staršie ako 4 dni zahodíme
