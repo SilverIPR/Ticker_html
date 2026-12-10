@@ -285,7 +285,9 @@ async function zmenaAkcie(skratka) {
     mena: meta.currency || "",
     den: zaciatok, teraz, vcera,
     celkom: (teraz - vcera) / vcera * 100,
-    bolaVPluse: body.some(b => b[0] >= zaciatok && b[1] > vcera),
+    // dnes (vrátane premarketu) bola nad / pod posledným záverom – rovnako ako aplikácia
+    bolaVPluse: body.some(b => b[1] > vcera),
+    bolaVMinuse: body.some(b => b[1] < vcera),
   };
 }
 
@@ -294,6 +296,7 @@ const znak = (x) => (x > 0 ? "+" : x < 0 ? "−" : "");
 
 // Rovnaké pravidlá ako v aplikácii: oznámenie pri každom ďalšom násobku hranice (hore aj dole),
 // otočka, keď sa cena vráti o celú hranicu späť, a raz za deň otočka z plusu do mínusu
+// aj z mínusu do plusu (počíta sa aj premarket)
 function upozorneniaOdberu(odber, data) {
   const spravy = [];
   for (const s of odber.zoznam) {
@@ -301,7 +304,7 @@ function upozorneniaOdberu(odber, data) {
     if (!d) continue;
     const prah = odber.prah;
     let st = odber.stav[s];
-    if (!st || st.den !== d.den) st = { den: d.den, uroven: 0, smer: 0, otocka: false };
+    if (!st || st.den !== d.den) st = { den: d.den, uroven: 0, smer: 0, otocka: false, otockaPlus: false };
     const cenaText = `${d.nazov}: ${d.teraz.toFixed(2).replace(".", ",")} ${d.mena}`;
     let nova = null;
     if (d.celkom >= (st.uroven + 1) * prah) nova = Math.floor(d.celkom / prah);
@@ -315,13 +318,19 @@ function upozorneniaOdberu(odber, data) {
             text: `${cenaText} – vrátila sa na ${znak(hranica)}${Math.abs(hranica)} %`, tag: `${s}|${hranica}|o`, smer }
         : { nadpis: `${s} ${smer > 0 ? "▲" : "▼"} ${percent(d.celkom)}`,
             text: `${cenaText} (prekročené ${znak(hranica)}${Math.abs(hranica)} %)`, tag: `${s}|${hranica}`, smer });
-      if (smer < 0 && d.celkom < 0 && st.uroven > 0) st.otocka = true;
+      if (smer < 0 && d.celkom < 0 && st.uroven > 0) st.otocka = true;       // otočka do mínusu už je v oznámení
+      if (smer > 0 && d.celkom > 0 && st.uroven < 0) st.otockaPlus = true;   // otočka do plusu tiež
       st.uroven = nova; st.smer = smer;
     }
     if (d.celkom < 0 && d.bolaVPluse && !st.otocka) {
       st.otocka = true;
       spravy.push({ nadpis: `${s} ↘ otočka do mínusu ${percent(d.celkom)}`,
                     text: `${cenaText} – dnes bola v pluse, teraz klesá pod včerajšiu cenu`, tag: `${s}|otocka`, smer: -1 });
+    }
+    if (d.celkom > 0 && d.bolaVMinuse && !st.otockaPlus) {
+      st.otockaPlus = true;
+      spravy.push({ nadpis: `${s} ↗ otočka do plusu ${percent(d.celkom)}`,
+                    text: `${cenaText} – dnes bola v mínuse, teraz stúpa nad včerajšiu cenu`, tag: `${s}|otockaPlus`, smer: 1 });
     }
     odber.stav[s] = st;
   }

@@ -670,7 +670,9 @@
       <li><b>Zoradiť</b> – moje poradie, najväčší rast, pokles, pohyb alebo abeceda.</li>
       <li><b>USD / EUR</b> – ceny v pôvodnej mene alebo prepočítané na eurá.</li>
       <li><b>🔔 Upozorniť pri ±N %</b> – zvýrazní akciu a pošle oznámenie pri každom ďalšom násobku hranice
-        (pri ±3 %: 3, 6, 9 % …). Po povolení oznámení chodia <b>aj keď je Ticker zatvorený</b>: ceny každú minútu
+        (pri ±3 %: 3, 6, 9 % …). Okrem toho oznámi <b>otočky</b>: ↘/↗ keď sa cena vráti o celú hranicu späť,
+        a raz za deň <b>otočku do mínusu</b> (dnes – aj v premarkete – bola v pluse, teraz je pod posledným záverom)
+        a <b>otočku do plusu</b> (naopak). Po povolení oznámení chodia <b>aj keď je Ticker zatvorený</b>: ceny každú minútu
         počas obchodovania (10:00 – 02:00 nášho času, pondelok – piatok) kontroluje server (Cloudflare Worker) a pošle push oznámenie.
         Prihlásené sú tvoje akcie a hranica; po vypnutí upozornení (🔕) sa zariadenie odhlási.</li>
       <li><b>📲</b> nainštaluje stránku ako aplikáciu na plochu, <b>🌙 / ☀️</b> prepína tmavý a svetlý režim.</li>
@@ -1238,7 +1240,8 @@
   //  • pri každom prekročení ďalšieho násobku hranice (pri ±3 %: 3, 6, 9 % … hore aj dole),
   //  • a po každom oznámení aj pri otočke: keď sa cena vráti o celú hranicu späť
   //    (napr. po +6 % klesne na +3 % → „otočka nadol“),
-  //  • a raz za deň pri otočke z plusu do mínusu.
+  //  • a raz za deň pri otočke z plusu do mínusu aj z mínusu do plusu (počíta sa aj premarket).
+  // Rovnaké pravidlá má Worker pre push oznámenia (upozorneniaOdberu v cloudflare-worker.js).
   // Krok je vždy celá hranica, aby kolísanie okolo jednej hodnoty nespôsobilo záplavu oznámení.
   function skontrolujUpozornenia() {
     const prah = Number(nastavenia.prah);
@@ -1253,7 +1256,7 @@
       const den = new Date(u.otvorenie * 1000).toISOString().slice(0, 10);   // obchodný deň
       const cena = vMene(u.mimo ? u.mimo.cena : u.cena, u.mena);
       const popisCeny = `${u.nazov}: ${cislo(cena.cena)} ${cena.mena}`;
-      const klucOtocky = `${s}|${den}|otocka`;
+      const klucOtocky = `${s}|${den}|otocka`, klucOtockyPlus = `${s}|${den}|otockaPlus`;
 
       // Úroveň = koľko celých hraníc je cena od včera (napr. +2 = nad +6 %, −1 = pod −3 %)
       const kluc = `${s}|${den}|${prah}`;
@@ -1278,15 +1281,23 @@
         // značka rovnaká ako vo Workeri – keby prišlo to isté oznámenie aj ako push, iba ho nahradí
         if (!pushStav.aktivny) ukazOznamenie(nadpis, text, `${s}|${hranica}${otocka ? "|o" : ""}`, smer);   // pri push ho pošle Worker
         oznamene[kluc] = { uroven: nova, smer };
-        if (smer < 0 && celkom < 0 && stav.uroven > 0) oznamene[klucOtocky] = 1;   // otočka do mínusu už je v tomto oznámení
+        if (smer < 0 && celkom < 0 && stav.uroven > 0) oznamene[klucOtocky] = 1;       // otočka do mínusu už je v tomto oznámení
+        if (smer > 0 && celkom > 0 && stav.uroven < 0) oznamene[klucOtockyPlus] = 1;   // otočka do plusu tiež
       }
 
-      // Otočka z plusu do mínusu (aj bez dosiahnutia hranice): dnes bola v pluse, teraz je pod včerajšou cenou
+      // Otočky cez posledný záver (aj bez dosiahnutia hranice), raz za deň v každom smere:
+      // dnes bola v pluse a teraz je pod záverom (do mínusu), alebo naopak (do plusu)
       const bolaVPluse = (u.graf || []).some(b => b[1] > u.vcera);
+      const bolaVMinuse = (u.graf || []).some(b => b[1] < u.vcera);
       if (celkom < 0 && bolaVPluse && !oznamene[klucOtocky]) {
         oznamene[klucOtocky] = 1;
         if (!pushStav.aktivny) ukazOznamenie(`${s} ↘ otočka do mínusu ${percento(celkom)}`,
                       `${popisCeny} – dnes bola v pluse, teraz klesá pod včerajšiu cenu`, `${s}|otocka`, -1);
+      }
+      if (celkom > 0 && bolaVMinuse && !oznamene[klucOtockyPlus]) {
+        oznamene[klucOtockyPlus] = 1;
+        if (!pushStav.aktivny) ukazOznamenie(`${s} ↗ otočka do plusu ${percento(celkom)}`,
+                      `${popisCeny} – dnes bola v mínuse, teraz stúpa nad včerajšiu cenu`, `${s}|otockaPlus`, 1);
       }
     }
     // záznamy staršie ako 4 dni zahodíme
