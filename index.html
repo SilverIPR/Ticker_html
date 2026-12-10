@@ -863,7 +863,13 @@
           if (JSON.stringify(zoznam) === JSON.stringify(odoslany)) sync.neodoslane = false;
         } else {
           const v = overOdpovedSync(await ziskaj("sync=" + encodeURIComponent(sync.kod)), false);
-          if (Array.isArray(v.zoznam) && v.cas > sync.verzia) {
+          // V cloude zoznam chýba (napr. ho niekto zmazal v Cloudflare), hoci toto zariadenie už bolo
+          // synchronizované → nahráme ho tam znova. Začiatočný zoznam nenahrávame (nebol by to náš zoznam).
+          const zaciatocny = JSON.stringify(zoznam) === JSON.stringify(ZACIATOCNY_ZOZNAM);
+          if (v.zoznam === null && sync.verzia > 0 && !zaciatocny) {
+            sync.neodoslane = true;
+            ulozSync();
+          } else if (Array.isArray(v.zoznam) && v.cas > sync.verzia) {
             sync.verzia = v.cas;
             if (JSON.stringify(v.zoznam) !== JSON.stringify(zoznam)) {
               zoznam = v.zoznam;   // na inom zariadení niečo pridal alebo odobral
