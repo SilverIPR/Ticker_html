@@ -1677,26 +1677,47 @@
       svg += `<line x1="${L}" x2="${S - R}" y1="${y(c)}" y2="${y(c)}" stroke="var(--okraj)" vector-effect="non-scaling-stroke"/>`;
       svg += `<text x="${S - R + 6}" y="${y(c) + 4}">${cislo(c)}</text>`;
     }
-    // 1T: jemné deliace čiary medzi obchodnými dňami a pod grafom názov dňa (napr. „st 3. 12.“)
+    // 1T – Max: jemné deliace čiary medzi úsekmi a pod grafom ich názvy –
+    // 1T dni („št 3. 12.“), 1M týždne („10. 11.“), 6M a 1R mesiace („nov.“, v januári rok),
+    // 5R a 10R roky, Max desaťročia
     let popisyDni = null;
-    if (rozsah === "5d") {
-      const casyBodov = sviec ? sviec.map(s => s.t) : body.map(b => b[0]);
-      const dni = [];   // [prvý index, posledný index] každého dňa
-      casyBodov.forEach((t, i) => {
-        const novyDen = !i || new Date(t * 1000).toDateString() !== new Date(casyBodov[i - 1] * 1000).toDateString();
-        if (novyDen) dni.push([i, i]); else dni[dni.length - 1][1] = i;
-      });
-      const sirkaDna = W / Math.max(1, dni.length);
-      popisyDni = dni.map(([a, b]) => {
-        const t = casyBodov[a];
-        const nazov = new Date(t * 1000).toLocaleDateString("sk-SK", { weekday: "short" });
-        const stred = Math.min(Math.max((x(casyBodov[a]) + x(casyBodov[b])) / 2, L + 26), S - R - 26);   // nie za okraj
-        return { x: stred, text: sirkaDna > 70 ? nazov + " " + datum(t) : nazov };
-      });
-      dni.slice(1).forEach(([a]) => {
-        const xd = (x(casyBodov[a - 1]) + x(casyBodov[a])) / 2;
-        svg += `<line x1="${xd}" x2="${xd}" y1="${H - 6}" y2="${V - D}" stroke="var(--tlmene)" stroke-dasharray="2 4" opacity="0.6"/>`;
-      });
+    if (!den) {
+      const dt = (t) => new Date(t * 1000);
+      const pondelok = (t) => { const d = dt(t); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return d.toDateString(); };
+      const druh = {
+        "5d": { kluc: (t) => dt(t).toDateString(),
+                text: (t, siroky) => dt(t).toLocaleDateString("sk-SK", { weekday: "short" }) + (siroky ? " " + datum(t) : "") },
+        "1mo": { kluc: pondelok, text: (t) => datum(t) },
+        "6mo": { kluc: (t) => dt(t).getFullYear() * 12 + dt(t).getMonth(),
+                 text: (t) => dt(t).getMonth() === 0 ? String(dt(t).getFullYear()) : dt(t).toLocaleDateString("sk-SK", { month: "short" }) },
+        "5y": { kluc: (t) => dt(t).getFullYear(), text: (t) => String(dt(t).getFullYear()) },
+        "max": { kluc: (t) => Math.floor(dt(t).getFullYear() / 10), text: (t) => String(Math.floor(dt(t).getFullYear() / 10) * 10) },
+      }[{ "1y": "6mo", "10y": "5y" }[rozsah] || rozsah];
+      if (druh) {
+        const casyBodov = sviec ? sviec.map(s => s.t) : body.map(b => b[0]);
+        const useky = [];   // [prvý index, posledný index] každého úseku
+        casyBodov.forEach((t, i) => {
+          if (!i || druh.kluc(t) !== druh.kluc(casyBodov[i - 1])) useky.push([i, i]);
+          else useky[useky.length - 1][1] = i;
+        });
+        const siroky = W / Math.max(1, useky.length) > 70;
+        popisyDni = [];
+        useky.forEach(([a, b], i) => {
+          if (i) {   // deliaca čiara medzi úsekmi
+            const xd = (x(casyBodov[a - 1]) + x(casyBodov[a])) / 2;
+            svg += `<line x1="${xd}" x2="${xd}" y1="${H - 6}" y2="${V - D}" stroke="var(--tlmene)" stroke-dasharray="2 4" opacity="0.6"/>`;
+          }
+          const text = druh.text(casyBodov[a], siroky);
+          const polovica = sirkaTextu(text, miesto) / 2 + 2;
+          const stred = Math.min(Math.max((x(casyBodov[a]) + x(casyBodov[b])) / 2, L + polovica), S - R - polovica);
+          // popisy sa nesmú prekrývať – pri zrážke vyhrá rok (napr. „2026“) nad názvom mesiaca
+          const rok = rozsah !== "5y" && rozsah !== "10y" && rozsah !== "max" && /^\d{4}$/.test(text);
+          const posledny = popisyDni[popisyDni.length - 1];
+          const zrazka = posledny && stred - polovica <= posledny.x + posledny.polovica + 6;
+          if (zrazka && rok && !posledny.rok) popisyDni.pop();
+          if (!zrazka || (rok && !posledny.rok)) popisyDni.push({ x: stred, text, polovica, rok });
+        });
+      }
     }
     if (sviec) {
       // sviečky: knôt od max po min, telo od otvorenia po záver (rast plné, pokles plné červené)
