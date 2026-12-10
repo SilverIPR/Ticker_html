@@ -598,7 +598,8 @@
     <div id="sync-zapnuta" hidden>
       <p>Tvoj kód: <b class="sync-kod" id="sync-moj-kod"></b></p>
       <div class="sync-riadok">
-        <button type="button" class="hlavne" id="sync-kopiruj">📋 Kopírovať odkaz pre iné zariadenie</button>
+        <button type="button" class="hlavne" id="sync-kopiruj-kod">📋 Kopírovať kód</button>
+        <button type="button" class="hlavne" id="sync-kopiruj">🔗 Kopírovať odkaz pre iné zariadenie</button>
       </div>
       <p class="sync-pozn">Odkaz otvor na druhom zariadení (napr. pošli si ho e-mailom) – kód sa vyplní sám.</p>
       <div class="sync-riadok">
@@ -2388,6 +2389,15 @@
       ukazStavSync("Odkaz je skopírovaný: " + odkaz);
     } catch (e) {
       ukazStavSync("Skopíruj si tento odkaz: " + odkaz);
+    }
+  });
+  // samotný kód – napr. do správcu hesiel alebo na zadanie v nainštalovanej aplikácii
+  document.getElementById("sync-kopiruj-kod").addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(sync.kod);
+      ukazStavSync("Kód je skopírovaný: " + sync.kod + " – ulož si ho, napr. do správcu hesiel.");
+    } catch (e) {
+      ukazStavSync("Skopíruj si tento kód: " + sync.kod);
     }
   });
   document.getElementById("sync-teraz").addEventListener("click", async () => {
