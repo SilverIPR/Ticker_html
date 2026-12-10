@@ -607,7 +607,8 @@
     <ul>
       <li><b>Yahoo Finance</b> – všetky ceny, grafy, vyhľadávanie aj prehľad trhu. Prehliadač nesmie čítať Yahoo priamo,
         preto sa pýta cez vlastného <b>prostredníka (Cloudflare Worker)</b>, ktorý údaje z Yahoo prepošle.</li>
-      <li>Ceny sa <b>obnovujú každých 10 sekúnd</b>, ale iba keď je stránka na obrazovke (v pozadí sa nič nesťahuje).
+      <li>Ceny sa <b>obnovujú každých 10 sekúnd</b>, keď je stránka na obrazovke. V pozadí (iná karta, minimalizované okno)
+        iba raz za minútu a iba pri zapnutých upozorneniach 🔔 – kvôli oznámeniam.
         Yahoo ich zvyčajne posiela takmer v reálnom čase, niekedy však môžu meškať.</li>
       <li>Kurz USD → EUR je tiež z Yahoo (EUR=X).</li>
       <li>Stránka slúži na prehľad, <b>nie je to investičné odporúčanie</b>.</li>
@@ -669,7 +670,8 @@
       <li><b>Zoradiť</b> – moje poradie, najväčší rast, pokles, pohyb alebo abeceda.</li>
       <li><b>USD / EUR</b> – ceny v pôvodnej mene alebo prepočítané na eurá.</li>
       <li><b>🔔 Upozorniť pri ±N %</b> – zvýrazní akciu a pošle oznámenie pri každom ďalšom násobku hranice
-        (pri ±3 %: 3, 6, 9 % …). Oznámenia chodia iba vtedy, keď je stránka otvorená.</li>
+        (pri ±3 %: 3, 6, 9 % …). Oznámenia chodia, kým je stránka otvorená – aj v pozadí (iná karta, minimalizované okno),
+        vtedy s oneskorením do minúty. Mobil však aplikácie v pozadí po čase uspí; po úplnom zatvorení oznámenia nechodia.</li>
       <li><b>📲</b> nainštaluje stránku ako aplikáciu na plochu, <b>🌙 / ☀️</b> prepína tmavý a svetlý režim.</li>
     </ul>
 
@@ -958,13 +960,17 @@
     return odpoved.json();
   }
 
-  let obnovaBezi = false;
+  let obnovaBezi = false, poslednaObnova = 0;
+  const V_POZADI_KAZDYCH_MS = 60 * 1000;
   async function obnov() {
     if (zoznam.length === 0) { nakresli(); return; }
-    // Iba keď je stránka na obrazovke (v pozadí zbytočne nemíňame požiadavky)
-    // a nikdy dve obnovy naraz (pri pomalom spojení by sa hromadili)
-    if (document.hidden || obnovaBezi) return;
+    // Na obrazovke každých 10 s. V pozadí (iná karta, minimalizované okno) iba raz za minútu
+    // a iba keď sú zapnuté upozornenia – aby oznámenia prišli, aj keď sa na stránku práve nepozeráš.
+    // Nikdy dve obnovy naraz (pri pomalom spojení by sa hromadili).
+    if (obnovaBezi) return;
+    if (document.hidden && (!(Number(nastavenia.prah) > 0) || Date.now() - poslednaObnova < V_POZADI_KAZDYCH_MS)) return;
     obnovaBezi = true;
+    poslednaObnova = Date.now();
     try { await obnovCeny(); } finally { obnovaBezi = false; }
   }
 
