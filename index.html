@@ -1819,6 +1819,26 @@
     const text = pole.value.trim();
     if (!text) return;
     clearTimeout(casovacHladania);
+
+    // Viac skratiek naraz oddelených čiarkou alebo bodkočiarkou („CRWV, UNH, NVDA“ alebo ["CRWV","UNH"])
+    if (/[,;\[]/.test(text)) {
+      const skratky = [...new Set(text.split(/[\s,;"'\[\]]+/).filter(Boolean)
+        .map(t => t.toUpperCase().split(":").pop()))];
+      if (skratky.length && skratky.every(t => JE_SKRATKA.test(t))) {
+        const nezname = [];
+        let pridane = 0;
+        for (const t of skratky) {
+          if (zoznam.includes(t)) continue;
+          if (await pridajSkratku(t)) { if (zoznam.includes(t)) pridane++; }
+          else nezname.push(t);
+        }
+        pole.value = "";
+        skryNavrhy();
+        spravaEl.textContent = `Pridané: ${pridane}` + (nezname.length ? `. Yahoo nepozná: ${nezname.join(", ")}.` : ".");
+        return;
+      }
+    }
+
     const skratka = text.toUpperCase().split(":").pop();   // „NYSE:KO“ → „KO“
 
     // 1. Vyzerá to ako skratka a Yahoo ju pozná → pridáme
