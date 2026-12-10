@@ -325,9 +325,9 @@
      pri nedostatku miesta sa skráti iba text stavu burzy („Premarket – burza sa otv…“) */
   .stav-hore { display: flex; align-items: center; gap: 4px 12px; width: 100%; min-width: 0; }
   .stav-hore .trh { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  #aktualizovane { flex: none; white-space: nowrap; }
+  #aktualizovane { flex: none; white-space: nowrap; margin-left: auto; }   /* čas úplne vpravo */
   .sprava:empty { display: none; }
-  .prepinac.pohlad { margin-left: auto; flex: none; }
+  .prepinac.pohlad { flex: none; }   /* prepínač na začiatku riadku */
   .prepinac.pohlad button { font-weight: 600; }
   /* ---- Ponuka obnovy zoznamu cez synchronizačný kód ---- */
   .ponuka-sync {
@@ -539,13 +539,13 @@
 <div class="stav">
   <!-- prvý riadok sa nikdy nezalamuje – pri nedostatku miesta sa skráti iba text stavu burzy -->
   <div class="stav-hore">
-    <span class="trh" id="trh">Načítavam …</span>
-    <span id="aktualizovane"></span>
     <!-- prepínač zoznamu: moje akcie alebo akciové indexy (na mobile iba ikonky) -->
     <span class="prepinac pohlad" id="pohlad" role="group" aria-label="Čo zobraziť">
       <button type="button" data-pohlad="akcie" aria-pressed="true" title="Moje akcie">📈<span class="dlhe"> Akcie</span></button>
       <button type="button" data-pohlad="indexy" aria-pressed="false" title="Akciové indexy">🌍<span class="dlhe"> Indexy</span></button>
     </span>
+    <span class="trh" id="trh">Načítavam …</span>
+    <span id="aktualizovane"></span>
   </div>
   <span class="sprava" id="sprava"></span>
   <div class="nastavenia">
