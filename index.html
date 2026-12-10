@@ -313,6 +313,8 @@
   }
   .r-nazov { display: flex; flex-direction: column; min-width: 0; }
   .r-nazov .symbol { font-size: 1rem; }
+  /* nič v ľavej časti riadku nesmie prečnievať do čísel – radšej sa skráti trojbodkou */
+  .r-nazov .symbol, .r-nazov .nazov { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
   .r-cena, .r-zmena { display: flex; flex-direction: column; align-items: flex-end; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .r-cena b { font-size: 1.1rem; font-weight: 600; }
   .r-cena .mena { display: none; }   /* mena je zrejmá, šetríme miesto */
@@ -845,9 +847,9 @@
   // krajšie názvy známych indexov (Yahoo ich niekedy skracuje, napr. „DAX P“)
   const NAZVY_INDEXOV = {
     "^GSPC": "S&P 500", "^NDX": "Nasdaq 100", "^IXIC": "Nasdaq Composite", "^DJI": "Dow Jones",
-    "^RUT": "Russell 2000", "^VIX": "VIX – index strachu", "^GDAXI": "DAX (Nemecko)",
-    "^STOXX50E": "Euro Stoxx 50", "^FTSE": "FTSE 100 (Londýn)", "^N225": "Nikkei 225 (Tokio)",
-    "^FCHI": "CAC 40 (Paríž)", "^HSI": "Hang Seng (Hongkong)",
+    "^RUT": "Russell 2000", "^VIX": "VIX", "^GDAXI": "DAX",
+    "^STOXX50E": "Euro Stoxx 50", "^FTSE": "FTSE 100", "^N225": "Nikkei 225",
+    "^FCHI": "CAC 40", "^HSI": "Hang Seng",
   };
   // Indexy (skratka začína ^) nemajú premarket ani afterhours – Yahoo iba opakuje poslednú hodnotu
   const jeIndex = (u) => String(u.skratka || "").startsWith("^");
@@ -1319,7 +1321,9 @@
         odznak = `<span class="odznak ${smer(celkom)}">${celkom >= 0 ? "▲" : "▼"} ${percento(celkom)}</span>`;
       }
       obsah = `
-        <div class="hlavicka"><span class="symbol">${bezpecne(u.skratka)}</span>${odznak}<span class="nazov">${bezpecne(u.nazov)}</span></div>
+        <div class="hlavicka">${jeIndex(u)
+          ? `<span class="symbol">${bezpecne(u.nazov)}</span>${odznak}<span class="nazov">${bezpecne(u.skratka)}</span>`
+          : `<span class="symbol">${bezpecne(u.skratka)}</span>${odznak}<span class="nazov">${bezpecne(u.nazov)}</span>`}</div>
         <div class="ceny">${blokyCien(u)}</div>
         ${grafDna(u)}`;
     }
@@ -1369,7 +1373,9 @@
         mimoZmena = `<small class="${smer(u.mimo.zmena)}">${sumaAPercento(m.cena - hlavna.cena, u.mimo.zmena)}</small>`;
       }
       obsah = `
-        <div class="r-nazov"><span class="symbol">${bezpecne(u.skratka)}</span><span class="nazov">${bezpecne(u.nazov)}</span></div>
+        ${jeIndex(u)   // index: hlavný nápis je názov („Euro Stoxx 50“), skratka (^STOXX50E) menšia pod ním
+          ? `<div class="r-nazov"><span class="symbol">${bezpecne(u.nazov)}</span><span class="nazov">${bezpecne(u.skratka)}</span></div>`
+          : `<div class="r-nazov"><span class="symbol">${bezpecne(u.skratka)}</span><span class="nazov">${bezpecne(u.nazov)}</span></div>`}
         <div class="r-cena"><b>${cislo(hlavna.cena)}</b><span class="mena"> ${hlavna.mena}</span>${mimoCena}</div>
         <div class="r-zmena"><span class="odznak ${smer(u.zmena)}">${sumaAPercento(sumaDna(hlavna.cena, u.zmena), u.zmena)}</span>${mimoZmena}</div>`;
     }
