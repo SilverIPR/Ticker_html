@@ -320,6 +320,9 @@
   .r-zmena small.dole { color: var(--pokles); }
   .r-zmena .odznak { font-size: 0.85rem; padding: 3px 8px; min-width: 7.8rem; text-align: center; }   /* rovnaká šírka → ceny pod sebou */
   .karta.riadok .odober { grid-column: -2; position: static; width: 32px; height: 32px; line-height: 32px; font-size: 1.1rem; }
+  /* ---- Prepínač Moje akcie / Indexy nad zoznamom ---- */
+  .prepinac.pohlad { display: flex; width: 100%; max-width: 420px; margin: 0 auto 12px; }
+  .prepinac.pohlad button { flex: 1; padding: 8px 10px; font-size: 0.95rem; font-weight: 600; }
   /* ---- Ponuka obnovy zoznamu cez synchronizačný kód ---- */
   .ponuka-sync {
     display: flex; align-items: center; gap: 10px; margin-bottom: 12px; padding: 10px 12px;
@@ -564,6 +567,11 @@
 </div>
 
 <main>
+  <!-- prepínač zoznamu: moje akcie alebo akciové indexy -->
+  <div class="prepinac pohlad" id="pohlad" role="group" aria-label="Čo zobraziť">
+    <button type="button" data-pohlad="akcie" aria-pressed="true">📈 Moje akcie</button>
+    <button type="button" data-pohlad="indexy" aria-pressed="false">🌍 Indexy</button>
+  </div>
   <!-- ponuka obnovy zoznamu: začiatočný zoznam a bez synchronizácie (napr. prehliadač zmazal údaje) -->
   <div class="ponuka-sync" id="ponuka-sync" hidden>
     <span>Vidíš začiatočný zoznam akcií. <b>Máš synchronizačný kód?</b> Zadaj ho a načíta sa tvoj zoznam.</span>
@@ -670,6 +678,9 @@
       <li><b>Farebný rámček</b> – celková zmena od posledného záveru (vrátane premarketu/afterhours) prekročila hranicu z ponuky 🔔
         (zelený pri raste, červený pri poklese).</li>
       <li><b>▦ Karty / ☰ Riadky</b> – karty s grafom alebo kompaktné riadky bez grafov.</li>
+      <li><b>📈 Moje akcie / 🌍 Indexy</b> (nad zoznamom) – prepína medzi tvojimi akciami a akciovými indexmi
+        (S&amp;P 500, Nasdaq, Dow Jones, DAX, Nikkei …). Zoznam indexov sa upravuje rovnako (pridať hore, × odobrať,
+        podržaním presunúť). Indexy nemajú premarket ani afterhours; synchronizácia a push oznámenia sú iba pre akcie.</li>
       <li><b>×</b> odoberie akciu, <b>ťuknutie na kartu</b> otvorí detail.</li>
       <li><b>Zmena poradia:</b> pri zoradení „moje poradie“ <b>podrž prst</b> na karte (asi pol sekundy, mobil krátko zavibruje)
         a bez zdvihnutia ju posuň na nové miesto. Na počítači podrž tlačidlo myši. Pri okraji obrazovky sa stránka posúva sama.</li>
@@ -802,6 +813,27 @@
   }
 
   let zoznam = nacitaj("ticker-yahoo-zoznam", ZACIATOCNY_ZOZNAM.slice());
+
+  // ---- Akciové indexy – druhý, samostatný zoznam (prepínač 📈 Moje akcie | 🌍 Indexy) ----
+  // Ukladá sa iba v tomto zariadení; synchronizácia a push oznámenia sú len pre akcie.
+  const ZACIATOCNE_INDEXY = ["^GSPC", "^NDX", "^DJI", "^RUT", "^VIX", "^GDAXI", "^STOXX50E", "^FTSE", "^N225"];
+  let indexy = nacitaj("ticker-indexy", ZACIATOCNE_INDEXY.slice());
+  const ulozIndexy = () => uloz("ticker-indexy", indexy);
+  // krajšie názvy známych indexov (Yahoo ich niekedy skracuje, napr. „DAX P“)
+  const NAZVY_INDEXOV = {
+    "^GSPC": "S&P 500", "^NDX": "Nasdaq 100", "^IXIC": "Nasdaq Composite", "^DJI": "Dow Jones",
+    "^RUT": "Russell 2000", "^VIX": "VIX – index strachu", "^GDAXI": "DAX (Nemecko)",
+    "^STOXX50E": "Euro Stoxx 50", "^FTSE": "FTSE 100 (Londýn)", "^N225": "Nikkei 225 (Tokio)",
+    "^FCHI": "CAC 40 (Paríž)", "^HSI": "Hang Seng (Hongkong)",
+  };
+  // Indexy (skratka začína ^) nemajú premarket ani afterhours – Yahoo iba opakuje poslednú hodnotu
+  const jeIndex = (u) => String(u.skratka || "").startsWith("^");
+  function upravIndex(u) {
+    if (!u || u.chyba || !jeIndex(u)) return u;
+    return { ...u, mimo: null, nazov: NAZVY_INDEXOV[u.skratka] || u.nazov };
+  }
+  const naIndexoch = () => nastavenia.pohlad === "indexy";
+  const viditelny = () => naIndexoch() ? indexy : zoznam;   // zoznam, ktorý je práve na obrazovke
 
   // ---- Záloha zoznamu v IndexedDB ----
   // localStorage sa v Androide niekedy pri zatvorení nestihne zapísať alebo ho
@@ -1011,7 +1043,7 @@
   let obnovaBezi = false, poslednaObnova = 0;
   const V_POZADI_KAZDYCH_MS = 60 * 1000;
   async function obnov() {
-    if (zoznam.length === 0) { nakresli(); return; }
+    if (viditelny().length === 0 && zoznam.length === 0) { nakresli(); return; }
     // Na obrazovke každých 10 s. V pozadí (iná karta, minimalizované okno) iba raz za minútu
     // a iba keď sú zapnuté upozornenia – aby oznámenia prišli, aj keď sa na stránku práve nepozeráš.
     // Nikdy dve obnovy naraz (pri pomalom spojení by sa hromadili).
@@ -1031,10 +1063,11 @@
     try {
       // Server vracia výsledky v rovnakom poradí, v akom sme sa pýtali
       // (Yahoo totiž napr. USDEUR=X premenuje na EUR=X).
-      const akcie = zoznam.slice();   // zoznam sa môže počas čakania zmeniť
+      // akcie (kvôli upozorneniam vždy) a pri pohľade na indexy aj indexy; Worker zvládne 30 naraz
+      const akcie = [...new Set(naIndexoch() ? indexy.concat(zoznam) : zoznam)].slice(0, 30 - kurzoveSkratky.length);
       const vysledky = await ziskaj("s=" + encodeURIComponent(akcie.concat(kurzoveSkratky).join(",")));
       vysledky.forEach((u, i) => {
-        if (i < akcie.length) { if (zoznam.includes(akcie[i])) udaje[akcie[i]] = u; }
+        if (i < akcie.length) { if (zoznam.includes(akcie[i]) || indexy.includes(akcie[i])) udaje[akcie[i]] = upravIndex(u); }
         else if (!u.chyba) kurzy[zoznamMien[i - akcie.length]] = u.cena;
       });
       // Mena, ktorú sme ešte nepoznali (napr. GBP) → kurz si vypýtame hneď
@@ -1244,7 +1277,7 @@
   }
 
   function zoradenyZoznam() {
-    const poradie = zoznam.slice();
+    const poradie = viditelny().slice();
     const kluc = (s) => {
       const u = udaje[s];
       return u && !u.chyba ? zmenaOdVcera(u) : null;
@@ -1299,9 +1332,14 @@
     const mriezka = document.getElementById("mriezka");
     const riadky = nastavenia.zobrazenie === "riadky";
     mriezka.classList.toggle("riadky", riadky);
-    mriezka.innerHTML = zoznam.length
+    mriezka.innerHTML = viditelny().length
       ? zoradenyZoznam().map(riadky ? riadok : karta).join("")
-      : '<p class="prazdne">Zatiaľ nesleduješ žiadnu akciu. Pridaj nejakú hore.</p>';
+      : `<p class="prazdne">${naIndexoch() ? "Zatiaľ nesleduješ žiadny index. Pridaj ho hore (napr. ^GSPC alebo „DAX“)."
+                                           : "Zatiaľ nesleduješ žiadnu akciu. Pridaj nejakú hore."}</p>`;
+    for (const b of document.querySelectorAll("#pohlad button")) {
+      b.setAttribute("aria-pressed", b.dataset.pohlad === (naIndexoch() ? "indexy" : "akcie"));
+    }
+    document.getElementById("skratka").placeholder = naIndexoch() ? "index: skratka alebo názov" : "skratka alebo názov firmy";
     ukazStavTrhu();
     ukazPonukuSync();
   }
@@ -1891,7 +1929,7 @@
     zoznamNavrhov.innerHTML = (nadpis ? `<li class="nadpis">${bezpecne(nadpis)}</li>` : "") +
       navrhy.map(n => `<li><button type="button" data-skratka="${bezpecne(n.skratka)}">
         <b>${bezpecne(n.skratka)}</b><span class="n-nazov">${bezpecne(n.nazov)}</span>
-        <small>${bezpecne(n.burza)} · ${bezpecne(n.typ)}${zoznam.includes(n.skratka) ? " · už sleduješ" : ""}</small>
+        <small>${bezpecne(n.burza)} · ${bezpecne(n.typ)}${viditelny().includes(n.skratka) ? " · už sleduješ" : ""}</small>
       </button></li>`).join("");
     zoznamNavrhov.hidden = false;
   }
@@ -1926,9 +1964,10 @@
 
   // Pridá skratku – najprv overí, či ju Yahoo pozná.
   // Vráti false iba vtedy, keď ju Yahoo nepozná (potom skúsime hľadať podľa názvu).
-  async function pridajSkratku(skratka) {
+  // doIndexov: pridať do zoznamu indexov (predvolene podľa toho, ktorý zoznam je na obrazovke)
+  async function pridajSkratku(skratka, doIndexov = naIndexoch()) {
     const tlacidlo = document.querySelector("#formular button");
-    if (zoznam.includes(skratka)) {
+    if ((doIndexov ? indexy : zoznam).includes(skratka)) {
       spravaEl.textContent = skratka + " už sleduješ.";
       pole.value = "";
       skryNavrhy();
@@ -1942,8 +1981,9 @@
       spravaEl.textContent = "";
       pole.value = "";
       skryNavrhy();
+      udaje[skratka] = upravIndex(u);
+      if (doIndexov) { indexy.push(skratka); ulozIndexy(); nakresli(); return true; }
       zoznam.push(skratka);
-      udaje[skratka] = u;
       ulozZoznam();
       if (!ukladanieFunguje) spravaEl.textContent =
         "Pozor: prehliadač nedovoľuje ukladať, zoznam po zatvorení zabudne (nie je to anonymné okno?).";
@@ -1971,8 +2011,8 @@
         const nezname = [];
         let pridane = 0;
         for (const t of skratky) {
-          if (zoznam.includes(t)) continue;
-          if (await pridajSkratku(t)) { if (zoznam.includes(t)) pridane++; }
+          if (viditelny().includes(t)) continue;
+          if (await pridajSkratku(t)) { if (viditelny().includes(t)) pridane++; }
           else nezname.push(t);
         }
         pole.value = "";
@@ -2003,9 +2043,10 @@
   mriezka.addEventListener("click", (e) => {
     const odober = e.target.closest(".odober");
     if (odober) {
-      zoznam = zoznam.filter(s => s !== odober.dataset.skratka);
-      delete udaje[odober.dataset.skratka];
-      ulozZoznam();
+      const s = odober.dataset.skratka;
+      if (naIndexoch()) { indexy = indexy.filter(x => x !== s); ulozIndexy(); }
+      else { zoznam = zoznam.filter(x => x !== s); ulozZoznam(); }
+      if (!zoznam.includes(s) && !indexy.includes(s)) delete udaje[s];
       nakresli();
       return;
     }
@@ -2142,9 +2183,11 @@
     mriezka.classList.remove("presuva-sa");
     koniecPresunu = Date.now();
     // nové poradie podľa kariet na obrazovke – uložíme hneď, prekreslíme až po animácii
-    const nove = [...mriezka.querySelectorAll(".karta")].map(k => k.dataset.skratka).filter(s => zoznam.includes(s));
-    const zmenene = JSON.stringify(nove) !== JSON.stringify(zoznam) && nove.length === zoznam.length;
-    if (zmenene) { zoznam = nove; ulozZoznam(); }
+    const aktivny = viditelny();
+    const nove = [...mriezka.querySelectorAll(".karta")].map(k => k.dataset.skratka).filter(s => aktivny.includes(s));
+    const zmenene = JSON.stringify(nove) !== JSON.stringify(aktivny) && nove.length === aktivny.length;
+    if (zmenene && naIndexoch()) { indexy = nove; ulozIndexy(); }
+    else if (zmenene) { zoznam = nove; ulozZoznam(); }
     setTimeout(() => {
       karta.classList.remove("presuvana");
       presuvanie = null;
@@ -2310,7 +2353,7 @@
     const plus = e.target.closest(".pridaj-trh");
     if (plus) {
       plus.disabled = true;
-      await pridajSkratku(plus.dataset.skratka);
+      await pridajSkratku(plus.dataset.skratka, false);   // prehľad trhu sú akcie → vždy do akcií
       nakresliTrh();   // pridané akcie dostanú ✓
       return;
     }
@@ -2410,12 +2453,22 @@
     ukazStavSync("Vypnuté. Zoznam ostal na tomto zariadení aj v cloude – kódom ho môžeš znova pripojiť.");
   });
 
+  // Prepínač Moje akcie / Indexy – pamätá sa; po prepnutí hneď stiahneme ceny zobrazeného zoznamu
+  document.getElementById("pohlad").addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-pohlad]");
+    if (!b || b.dataset.pohlad === (naIndexoch() ? "indexy" : "akcie")) return;
+    nastavenia.pohlad = b.dataset.pohlad;
+    uloz("ticker-nastavenia", nastavenia);
+    nakresli();
+    obnov();
+  });
+
   // Ponuka obnovy: začiatočný zoznam a vypnutá synchronizácia – zvyčajne prehliadač (napr. Brave)
   // zmazal údaje stránky. Kód sa zadá v okne synchronizácie a načíta sa zoznam z cloudu.
   function ukazPonukuSync() {
     const zaciatocny = JSON.stringify(zoznam) === JSON.stringify(ZACIATOCNY_ZOZNAM);
     document.getElementById("ponuka-sync").hidden =
-      !zaciatocny || !!sync.kod || nacitaj("ticker-bez-ponuky-sync", false);
+      naIndexoch() || !zaciatocny || !!sync.kod || nacitaj("ticker-bez-ponuky-sync", false);
   }
   document.getElementById("ponuka-sync-zadat").addEventListener("click", () => {
     ukazStavSync();
