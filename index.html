@@ -1612,6 +1612,12 @@
       const index = new Map(sviec.map((s, i) => [s.t, i]));
       x = (t) => index.has(t) ? L + (index.get(t) + 0.5) * krok : (t <= t0 ? L : S - R);
       sviec.sirka = krok;
+    } else if (!den) {
+      // Čiara pri 1T – Max: body tesne za sebou podľa poradia, ako sviečky (bez prázdnych nocí
+      // a víkendov) – skok medzi záverom a ďalším otvorením je potom zvislý, ako na TradingView
+      const krok = W / Math.max(1, body.length - 1);
+      const index = new Map(body.map((b, i) => [b[0], i]));
+      x = (t) => index.has(t) ? L + index.get(t) * krok : (t <= t0 ? L : S - R);
     } else {
       var os = osDna(pred, dnesOd, t1, L, S - R);   // pri premarkete predošlý deň | dnes
       x = os.x;
@@ -1671,6 +1677,27 @@
       svg += `<line x1="${L}" x2="${S - R}" y1="${y(c)}" y2="${y(c)}" stroke="var(--okraj)" vector-effect="non-scaling-stroke"/>`;
       svg += `<text x="${S - R + 6}" y="${y(c) + 4}">${cislo(c)}</text>`;
     }
+    // 1T: jemné deliace čiary medzi obchodnými dňami a pod grafom názov dňa (napr. „st 3. 12.“)
+    let popisyDni = null;
+    if (rozsah === "5d") {
+      const casyBodov = sviec ? sviec.map(s => s.t) : body.map(b => b[0]);
+      const dni = [];   // [prvý index, posledný index] každého dňa
+      casyBodov.forEach((t, i) => {
+        const novyDen = !i || new Date(t * 1000).toDateString() !== new Date(casyBodov[i - 1] * 1000).toDateString();
+        if (novyDen) dni.push([i, i]); else dni[dni.length - 1][1] = i;
+      });
+      const sirkaDna = W / Math.max(1, dni.length);
+      popisyDni = dni.map(([a, b]) => {
+        const t = casyBodov[a];
+        const nazov = new Date(t * 1000).toLocaleDateString("sk-SK", { weekday: "short" });
+        const stred = Math.min(Math.max((x(casyBodov[a]) + x(casyBodov[b])) / 2, L + 26), S - R - 26);   // nie za okraj
+        return { x: stred, text: sirkaDna > 70 ? nazov + " " + datum(t) : nazov };
+      });
+      dni.slice(1).forEach(([a]) => {
+        const xd = (x(casyBodov[a - 1]) + x(casyBodov[a])) / 2;
+        svg += `<line x1="${xd}" x2="${xd}" y1="${H - 6}" y2="${V - D}" stroke="var(--tlmene)" stroke-dasharray="2 4" opacity="0.6"/>`;
+      });
+    }
     if (sviec) {
       // sviečky: knôt od max po min, telo od otvorenia po záver (rast plné, pokles plné červené)
       const sirka = Math.max(1, Math.min(14, sviec.sirka * 0.7));
@@ -1706,7 +1733,8 @@
       if (den.otvorenie > dnesOd) pridajCas(den.otvorenie, cas(den.otvorenie));
       if (den.zatvorenie < t1) pridajCas(den.zatvorenie, cas(den.zatvorenie));
     }
-    for (const c of [...casy, koniecOsi]) svg += `<text x="${c.x}" y="${V - 6}" text-anchor="${c.kotva}">${c.text}</text>`;
+    const popisyOsi = popisyDni ? popisyDni.map(p => ({ ...p, kotva: "middle" })) : [...casy, koniecOsi];   // 1T: názvy dní
+    for (const c of popisyOsi) svg += `<text x="${c.x}" y="${V - 6}" text-anchor="${c.kotva}">${c.text}</text>`;
     miesto.innerHTML = svg + "</svg>";
 
     const zaklad = vcera !== null ? prepocet(vcera) : prva;
