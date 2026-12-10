@@ -485,6 +485,13 @@
     }
     footer { padding-bottom: max(24px, env(safe-area-inset-bottom)); }
   }
+
+  /* ---- Všetky čísla tučne (lepšia čitateľnosť) ----
+     hlavné ceny a zmeny tučne, menšie čísla (osi grafov, popisy, časy) polotučne */
+  .blok-ceny b, .r-cena b, .detail .blok-ceny b { font-weight: 700; }
+  .blok-zmena, .odznak, .r-zmena .odznak, .suhrn b { font-weight: 700; }
+  .r-cena small, .r-zmena small, .objem-text, .vcera-napis, .os, #aktualizovane { font-weight: 600; }
+  .velky-graf text { font-weight: 600; }
 </style>
 </head>
 <body>
