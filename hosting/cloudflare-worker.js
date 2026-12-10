@@ -258,8 +258,11 @@ async function pushPoziadavka(request, env, akcia, adresa) {
     const prah = Number(data.prah);
     if (!HRANICE.includes(prah)) return { chyba: "zlá hranica" };
     const stary = odbery.find(o => o.id === id);
-    const odber = { id, endpoint, zoznam, prah,
-                    stav: stary && stary.prah === prah ? stary.stav : {} };   // pri inej hranici odznova
+    // Pri inej hranici: otočky ostávajú, úroveň sa pri najbližšej kontrole ticho nastaví na aktuálnu
+    // (uroven: null) – inak by zmena napr. z 3 na 2 % hneď ohlásila všetko, čo je už nad 2 %.
+    const stav = !stary ? {} : stary.prah === prah ? stary.stav
+      : Object.fromEntries(Object.entries(stary.stav).map(([s, st]) => [s, { ...st, uroven: null, smer: 0 }]));
+    const odber = { id, endpoint, zoznam, prah, stav };
     odbery = odbery.filter(o => o.id !== id);
     if (odbery.length >= MAX_ODBEROV) return { chyba: "príliš veľa prihlásených zariadení" };
     odbery.push(odber);
@@ -305,6 +308,11 @@ function upozorneniaOdberu(odber, data) {
     const prah = odber.prah;
     let st = odber.stav[s];
     if (!st || st.den !== d.den) st = { den: d.den, uroven: 0, smer: 0, otocka: false, otockaPlus: false };
+    if (st.uroven === null) {   // po zmene hranice: iba si zapamätáme aktuálnu úroveň, bez oznámenia
+      st.uroven = Math.trunc(d.celkom / prah);
+      odber.stav[s] = st;
+      continue;
+    }
     const cenaText = `${d.nazov}: ${d.teraz.toFixed(2).replace(".", ",")} ${d.mena}`;
     let nova = null;
     if (d.celkom >= (st.uroven + 1) * prah) nova = Math.floor(d.celkom / prah);

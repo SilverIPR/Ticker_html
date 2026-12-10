@@ -1312,6 +1312,21 @@
     uloz("ticker-oznamene", oznamene);
   }
 
+  // Po zmene hranice si aktuálnu úroveň každej akcie iba ticho zapamätáme – oznámenie príde
+  // až pri ďalšom prekročení (inak by zmena z 3 na 2 % hneď ohlásila všetko, čo je nad 2 %)
+  function ticheZapamatanie(prah) {
+    if (!prah) return;
+    const oznamene = nacitaj("ticker-oznamene", {});
+    for (const s of zoznam) {
+      const u = udaje[s];
+      if (!u || u.chyba) continue;
+      const den = new Date(u.otvorenie * 1000).toISOString().slice(0, 10);
+      const kluc = `${s}|${den}|${prah}`;
+      if (!oznamene[kluc]) oznamene[kluc] = { uroven: Math.trunc(zmenaOdVcera(u) / prah), smer: 0 };
+    }
+    uloz("ticker-oznamene", oznamene);
+  }
+
   // smer: 1 = rast (zelená ikona, 🟢), -1 = pokles (červená ikona, 🔴)
   async function ukazOznamenie(nadpis, text, tag, smer) {
     nadpis = (smer > 0 ? "🟢 " : "🔴 ") + nadpis;
@@ -2032,6 +2047,7 @@
   prah.value = String(nastavenia.prah);
   prah.addEventListener("change", () => {
     nastavenia.prah = Number(prah.value);
+    ticheZapamatanie(nastavenia.prah);   // po zmene hranice neoznamovať hneď všetko, čo je už za ňou
     ulozNastavenia();
     ukazTlacidloOznameni();
     skontrolujUpozornenia();
