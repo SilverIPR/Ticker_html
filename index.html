@@ -27,7 +27,8 @@
     --karta: #ffffff;
     --text: #1c2430;
     --tlmene: #6b7685;
-    --zlta: #c99700;   /* čas aktualizácie – tmavšia žltá, aby bola čitateľná na bielom */
+    --zlta: #b38600;   /* čas aktualizácie – tmavšia žltá na svetložltom podklade */
+    --zlta-podklad: #fff3c4;
     --akcent: #2962ff;
     --okraj: #dde3ea;
     --jemne: rgba(0, 0, 0, 0.06);
@@ -43,6 +44,7 @@
     --text: #e3e8ef;
     --tlmene: #8b96a5;
     --zlta: #f2c200;
+    --zlta-podklad: rgba(242, 194, 0, 0.1);
     --akcent: #5b8cff;
     --okraj: #29313d;
     --jemne: rgba(255, 255, 255, 0.08);
@@ -349,7 +351,7 @@
               white-space: nowrap; pointer-events: none; color: var(--tlmene); }
   #skratka:not(:placeholder-shown) + .napoveda { display: none; }
   #aktualizovane { flex: none; white-space: nowrap; margin-left: auto;   /* čas úplne vpravo, v žltom rámčeku */
-                   border: 1px solid var(--zlta); color: var(--zlta); border-radius: 6px; padding: 1px 6px; }
+                   border: 1px solid var(--zlta); color: var(--zlta); background: var(--zlta-podklad); border-radius: 6px; padding: 1px 6px; }
   .sprava:empty { display: none; }
   .prepinac.pohlad { flex: none; }   /* prepínač na začiatku riadku */
   .prepinac.pohlad button { font-weight: 600; }
