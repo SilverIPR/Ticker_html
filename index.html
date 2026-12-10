@@ -324,7 +324,15 @@
   /* v stavovom riadku úplne vpravo (ušetrí samostatný riadok); riadok sa nezalamuje –
      pri nedostatku miesta sa skráti iba text stavu burzy („Premarket – burza sa otv…“) */
   .stav-hore { display: flex; align-items: center; gap: 4px 12px; width: 100%; min-width: 0; }
-  .stav-hore .trh { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .stav-hore .trh { flex: 0 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; }
+  /* text, ktorý sa nezmestí, sa pomaly posúva tam a späť (na začiatku a na konci chvíľu postojí) */
+  .trh-text { display: inline-block; }
+  .trh-text.posuva-sa { animation: posunTextu var(--trvanie, 6s) ease-in-out infinite alternate; }
+  @keyframes posunTextu {
+    0%, 15% { transform: translateX(0); }
+    85%, 100% { transform: translateX(var(--posun, 0)); }
+  }
+  @media (prefers-reduced-motion: reduce) { .trh-text.posuva-sa { animation: none; } }
   #aktualizovane { flex: none; white-space: nowrap; margin-left: auto; }   /* čas úplne vpravo */
   .sprava:empty { display: none; }
   .prepinac.pohlad { flex: none; }   /* prepínač na začiatku riadku */
@@ -1123,20 +1131,36 @@
     const trh = document.getElementById("trh");
     if (!prvy) return;
     const teraz = Date.now() / 1000;
-    trh.className = "trh";
+    let text, trieda = "";
     if (teraz >= prvy.otvorenie && teraz < prvy.zatvorenie) {
-      trh.textContent = "Burza je otvorená (do " + cas(prvy.zatvorenie) + ")";
-      trh.classList.add("otvoreny");
+      text = "Burza je otvorená (do " + cas(prvy.zatvorenie) + ")"; trieda = "otvoreny";
     } else if (teraz < prvy.otvorenie && prvy.otvorenie - teraz < 5.5 * 3600) {
-      trh.textContent = "Premarket – burza sa otvorí o " + cas(prvy.otvorenie);
-      trh.classList.add("mimo");
+      text = "Premarket – burza sa otvorí o " + cas(prvy.otvorenie); trieda = "mimo";
     } else if (teraz >= prvy.zatvorenie && teraz - prvy.zatvorenie < 4 * 3600) {
-      trh.textContent = "Afterhours – burza zatvorila o " + cas(prvy.zatvorenie);
-      trh.classList.add("mimo");
+      text = "Afterhours – burza zatvorila o " + cas(prvy.zatvorenie); trieda = "mimo";
     } else {
-      trh.textContent = "Burza je zatvorená";
+      text = "Burza je zatvorená";
     }
+    // meníme iba pri skutočnej zmene – inak by sa posúvanie textu každých 10 s reštartovalo
+    if (trh.dataset.text === text) return;
+    trh.dataset.text = text;
+    trh.className = "trh " + trieda;
+    trh.innerHTML = `<span class="trh-text">${bezpecne(text)}</span>`;
+    nastavPosuvanyText();
   }
+
+  // Keď sa text stavu burzy do riadku nezmestí, pomaly sa posúva tam a späť, aby sa dal prečítať celý
+  function nastavPosuvanyText() {
+    const trh = document.getElementById("trh"), text = trh.querySelector(".trh-text");
+    if (!text) return;
+    text.classList.remove("posuva-sa");
+    const navyse = trh.scrollWidth - trh.clientWidth;
+    if (navyse <= 2) return;
+    text.style.setProperty("--posun", -(navyse + 4) + "px");
+    text.style.setProperty("--trvanie", Math.max(5, navyse / 12) + "s");   // ~12 px za sekundu
+    text.classList.add("posuva-sa");
+  }
+  addEventListener("resize", () => { clearTimeout(nastavPosuvanyText.c); nastavPosuvanyText.c = setTimeout(nastavPosuvanyText, 200); });
 
   // ---- Malý graf dňa na karte ----
   // Os času dňa. Počas premarketu aj s posledným obchodným dňom: dva úseky vedľa seba
