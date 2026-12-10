@@ -223,7 +223,15 @@ const VAPID_VEREJNY = "BHVNUjjYmDRexquUVEgiCnUuN878GaTkY6EsDt2UgK-iXNjF2eU0MVaBU
 // posielame iba na adresy skutočných push služieb (nie na ľubovoľnú adresu z internetu)
 const PUSH_SLUZBY = /^https:\/\/([a-z0-9-]+\.)*(googleapis\.com|push\.services\.mozilla\.com|push\.apple\.com|notify\.windows\.com)\//;
 const MAX_ODBEROV = 50;
-const HRANICE = [2, 3, 5, 10];
+const HRANICE = [0, 2, 3, 5, 10];            // akcie (0 = vypnuté)
+const HRANICE_INDEXY = [0, 0.5, 1, 2, 3];    // indexy sa hýbu menej – menšie kroky
+const BEZ_UPOZORNENI = ["^VIX"];             // index strachu skáče o desiatky percent
+// krajšie názvy indexov do nadpisu oznámenia (rovnaké ako v aplikácii)
+const NAZVY_INDEXOV = {
+  "^GSPC": "S&P 500", "^NDX": "Nasdaq 100", "^IXIC": "Nasdaq Composite", "^DJI": "Dow Jones",
+  "^RUT": "Russell 2000", "^GDAXI": "DAX (Nemecko)", "^STOXX50E": "Euro Stoxx 50",
+  "^FTSE": "FTSE 100 (Londýn)", "^N225": "Nikkei 225 (Tokio)", "^FCHI": "CAC 40 (Paríž)", "^HSI": "Hang Seng (Hongkong)",
+};
 
 const b64u = (bajty) => btoa(String.fromCharCode(...new Uint8Array(bajty)))
   .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -257,15 +265,25 @@ async function pushPoziadavka(request, env, akcia, adresa) {
     return { ok: true };
   }
   if (akcia === "registruj") {
-    const zoznam = Array.isArray(data.zoznam) ? data.zoznam.filter(s => typeof s === "string" && SKRATKA.test(s)).slice(0, 30) : [];
-    const prah = Number(data.prah);
-    if (!HRANICE.includes(prah)) return { chyba: "zlá hranica" };
+    const skratky = (x, max) => Array.isArray(x) ? x.filter(s => typeof s === "string" && SKRATKA.test(s)).slice(0, max) : [];
+    const zoznam = skratky(data.zoznam, 30);
+    const indexy = skratky(data.indexy, 15).filter(s => !BEZ_UPOZORNENI.includes(s));
+    const prah = Number(data.prah ?? 0), prahIndexy = Number(data.prahIndexy ?? 0);   // staršia aplikácia indexy neposiela
+    if (!HRANICE.includes(prah) || !HRANICE_INDEXY.includes(prahIndexy) || !(prah > 0 || prahIndexy > 0))
+      return { chyba: "zlá hranica" };
     const stary = odbery.find(o => o.id === id);
     // Pri inej hranici: otočky ostávajú, úroveň sa pri najbližšej kontrole ticho nastaví na aktuálnu
     // (uroven: null) – inak by zmena napr. z 3 na 2 % hneď ohlásila všetko, čo je už nad 2 %.
-    const stav = !stary ? {} : stary.prah === prah ? stary.stav
-      : Object.fromEntries(Object.entries(stary.stav).map(([s, st]) => [s, { ...st, uroven: null, smer: 0 }]));
-    const odber = { id, endpoint, zoznam, prah, stav };
+    // Každý zoznam má vlastnú hranicu, preto sa to rieši zvlášť pre akcie a pre indexy.
+    const stav = {};
+    if (stary) {
+      const zmenaAkcii = stary.prah !== prah, zmenaIndexov = (stary.prahIndexy ?? 0) !== prahIndexy;
+      for (const [s, st] of Object.entries(stary.stav))
+        stav[s] = (indexy.includes(s) ? zmenaIndexov : zmenaAkcii) ? { ...st, uroven: null, smer: 0 } : st;
+      // indexy po prvom zapnutí (alebo novej hranici) ešte stav nemajú – aj tie iba ticho zapamätať
+      if (zmenaIndexov) for (const s of indexy) stav[s] ??= { den: "ticho", uroven: null, smer: 0, otocka: false, otockaPlus: false };
+    }
+    const odber = { id, endpoint, zoznam, prah, indexy, prahIndexy, stav };
     odbery = odbery.filter(o => o.id !== id);
     if (odbery.length >= MAX_ODBEROV) return { chyba: "príliš veľa prihlásených zariadení" };
     odbery.push(odber);
@@ -277,9 +295,12 @@ async function pushPoziadavka(request, env, akcia, adresa) {
 
 // Aktuálna zmena akcie od posledného záveru (vrátane premarketu / afterhours) – ako v aplikácii
 async function zmenaAkcie(skratka) {
-  const { meta, body } = await yahoo(skratka, "1d", "5m", true, 30);
-  if (!body.length) return null;
+  let { meta, body } = await yahoo(skratka, "1d", "5m", true, 30);
   const zaciatok = meta.currentTradingPeriod.regular.start, koniec = meta.currentTradingPeriod.regular.end;
+  // Index nemá premarket – pred otvorením jeho burzy by v grafe bol ešte včerajší deň
+  const index = skratka.startsWith("^");
+  if (index) body = body.filter(b => b[0] >= zaciatok);
+  if (!body.length) return null;
   const cena = meta.regularMarketPrice;
   let vcera = meta.chartPreviousClose ?? meta.previousClose ?? cena;
   const posledna = body[body.length - 1][1], cas = body[body.length - 1][0];
@@ -287,7 +308,8 @@ async function zmenaAkcie(skratka) {
   if (cas < zaciatok) { vcera = cena; teraz = posledna; }   // premarket: od posledného záveru
   else if (cas >= koniec) teraz = posledna;                  // afterhours
   return {
-    nazov: meta.shortName || meta.longName || skratka,
+    nazov: NAZVY_INDEXOV[skratka] || meta.shortName || meta.longName || skratka,
+    index,
     mena: meta.currency || "",
     den: zaciatok, teraz, vcera,
     celkom: (teraz - vcera) / vcera * 100,
@@ -305,18 +327,23 @@ const znak = (x) => (x > 0 ? "+" : x < 0 ? "−" : "");
 // aj z mínusu do plusu (počíta sa aj premarket)
 function upozorneniaOdberu(odber, data) {
   const spravy = [];
-  for (const s of odber.zoznam) {
+  // akcie a indexy, každý zoznam s vlastnou hranicou (staršie odbery majú iba akcie)
+  const zoznamy = [[odber.zoznam, odber.prah], [odber.indexy || [], odber.prahIndexy || 0]].filter(([, p]) => p > 0);
+  for (const [zoznam, prah] of zoznamy) for (const s of zoznam) {
     const d = data[s];
     if (!d) continue;
-    const prah = odber.prah;
     let st = odber.stav[s];
-    if (!st || st.den !== d.den) st = { den: d.den, uroven: 0, smer: 0, otocka: false, otockaPlus: false };
+    if (!st || st.den !== d.den)   // nový deň (alebo nový index – ten si stav najprv iba ticho zapamätá)
+      st = { den: d.den, uroven: st?.den === "ticho" ? null : 0, smer: 0, otocka: false, otockaPlus: false };
     if (st.uroven === null) {   // po zmene hranice: iba si zapamätáme aktuálnu úroveň, bez oznámenia
       st.uroven = Math.trunc(d.celkom / prah);
       odber.stav[s] = st;
       continue;
     }
-    const cenaText = `${d.nazov}: ${d.teraz.toFixed(2).replace(".", ",")} ${d.mena}`;
+    const cislo = (x) => x.toFixed(2).replace(".", ",");
+    const cenaText = d.index ? `Hodnota: ${cislo(d.teraz)}` : `${d.nazov}: ${cislo(d.teraz)} ${d.mena}`;
+    const meno = d.index ? d.nazov : s;   // v nadpise: S&P 500 / NVDA
+    const pct = (x) => String(Math.abs(x)).replace(".", ",");
     let nova = null;
     if (d.celkom >= (st.uroven + 1) * prah) nova = Math.floor(d.celkom / prah);
     else if (d.celkom <= (st.uroven - 1) * prah) nova = Math.ceil(d.celkom / prah);
@@ -325,22 +352,22 @@ function upozorneniaOdberu(odber, data) {
       const otocka = st.smer !== 0 && smer !== st.smer;
       const hranica = nova * prah;
       spravy.push(otocka
-        ? { nadpis: `${s} ${smer > 0 ? "↗ otočka nahor" : "↘ otočka nadol"} ${percent(d.celkom)}`,
-            text: `${cenaText} – vrátila sa na ${znak(hranica)}${Math.abs(hranica)} %`, tag: `${s}|${hranica}|o`, smer }
-        : { nadpis: `${s} ${smer > 0 ? "▲" : "▼"} ${percent(d.celkom)}`,
-            text: `${cenaText} (prekročené ${znak(hranica)}${Math.abs(hranica)} %)`, tag: `${s}|${hranica}`, smer });
+        ? { nadpis: `${meno} ${smer > 0 ? "↗ otočka nahor" : "↘ otočka nadol"} ${percent(d.celkom)}`,
+            text: `${cenaText} – vrátila sa na ${znak(hranica)}${pct(hranica)} %`, tag: `${s}|${hranica}|o`, smer }
+        : { nadpis: `${meno} ${smer > 0 ? "▲" : "▼"} ${percent(d.celkom)}`,
+            text: `${cenaText} (prekročené ${znak(hranica)}${pct(hranica)} %)`, tag: `${s}|${hranica}`, smer });
       if (smer < 0 && d.celkom < 0 && st.uroven > 0) st.otocka = true;       // otočka do mínusu už je v oznámení
       if (smer > 0 && d.celkom > 0 && st.uroven < 0) st.otockaPlus = true;   // otočka do plusu tiež
       st.uroven = nova; st.smer = smer;
     }
     if (d.celkom < 0 && d.bolaVPluse && !st.otocka) {
       st.otocka = true;
-      spravy.push({ nadpis: `${s} ↘ otočka do mínusu ${percent(d.celkom)}`,
+      spravy.push({ nadpis: `${meno} ↘ otočka do mínusu ${percent(d.celkom)}`,
                     text: `${cenaText} – dnes bola v pluse, teraz klesá pod včerajšiu cenu`, tag: `${s}|otocka`, smer: -1 });
     }
     if (d.celkom > 0 && d.bolaVMinuse && !st.otockaPlus) {
       st.otockaPlus = true;
-      spravy.push({ nadpis: `${s} ↗ otočka do plusu ${percent(d.celkom)}`,
+      spravy.push({ nadpis: `${meno} ↗ otočka do plusu ${percent(d.celkom)}`,
                     text: `${cenaText} – dnes bola v mínuse, teraz stúpa nad včerajšiu cenu`, tag: `${s}|otockaPlus`, smer: 1 });
     }
     odber.stav[s] = st;
@@ -369,7 +396,8 @@ async function kontrolaUpozorneni(env) {
   if (ny.getDay() === 0 || ny.getDay() === 6 || ny.getHours() < 4 || ny.getHours() >= 20) return;
   const odbery = await nacitajOdbery(env);
   if (!odbery.length) return;
-  const skratky = [...new Set(odbery.flatMap(o => o.zoznam))].slice(0, 60);
+  const skratky = [...new Set(odbery.flatMap(o => [
+    ...(o.prah > 0 ? o.zoznam : []), ...(o.prahIndexy > 0 ? o.indexy || [] : [])]))].slice(0, 40);   // bezplatný Worker má limit 50 požiadaviek naraz (aj push)
   const data = {};
   await Promise.all(skratky.map(async s => { data[s] = await zmenaAkcie(s).catch(() => null); }));
 

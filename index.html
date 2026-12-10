@@ -705,8 +705,8 @@
       <li><b>▦ Karty / ☰ Riadky</b> – karty s grafom alebo kompaktné riadky bez grafov.</li>
       <li><b>📈 Moje akcie / 🌍 Indexy</b> (nad zoznamom) – prepína medzi tvojimi akciami a akciovými indexmi
         (S&amp;P 500, Nasdaq, Dow Jones, DAX, Nikkei …). Zoznam indexov sa upravuje rovnako (pridať hore, × odobrať,
-        podržaním presunúť). Indexy nemajú premarket ani afterhours. Synchronizácia prenáša akcie aj indexy,
-        push oznámenia sú iba pre akcie.</li>
+        podržaním presunúť). Indexy nemajú premarket ani afterhours. Synchronizácia prenáša akcie aj indexy.
+        Indexy majú <b>vlastnú hranicu upozornení</b> (pozri 🔔 nižšie).</li>
       <li><b>×</b> odoberie akciu, <b>ťuknutie na kartu</b> otvorí detail.</li>
       <li><b>Zmena poradia:</b> pri zoradení „moje poradie“ <b>podrž prst</b> na karte (asi pol sekundy, mobil krátko zavibruje)
         a bez zdvihnutia ju posuň na nové miesto. Na počítači podrž tlačidlo myši. Pri okraji obrazovky sa stránka posúva sama.</li>
@@ -746,7 +746,11 @@
         a raz za deň <b>otočku do mínusu</b> (dnes – aj v premarkete – bola v pluse, teraz je pod posledným záverom)
         a <b>otočku do plusu</b> (naopak). Po povolení oznámení chodia <b>aj keď je Ticker zatvorený</b>: ceny každú minútu
         počas obchodovania (10:00 – 02:00 nášho času, pondelok – piatok) kontroluje server (Cloudflare Worker) a pošle push oznámenie.
-        Prihlásené sú tvoje akcie a hranica; po vypnutí upozornení (🔕) sa zariadenie odhlási.</li>
+        Prihlásené sú tvoje akcie, indexy a hranice; po vypnutí upozornení (🔕) pre akcie aj indexy sa zariadenie odhlási.</li>
+      <li><b>🔔 pri indexoch</b> – ponuka 🔔 nastavuje hranicu pre zoznam, ktorý je práve zobrazený. Indexy sa hýbu menej ako akcie,
+        preto majú menšie kroky (±0,5 / ±1 / ±2 / ±3 %, predvolene ±1 %). <b>VIX</b> (index strachu) sa do upozornení
+        nepočíta – bežne skáče o desiatky percent. Index sa sleduje až od otvorenia svojej burzy; Nikkei obchoduje v noci,
+        preto jeho push oznámenie môže prísť až ráno.</li>
       <li><b>📲</b> nainštaluje stránku ako aplikáciu na plochu, <b>🌙 / ☀️</b> prepína tmavý a svetlý režim.</li>
     </ul>
 
@@ -841,13 +845,14 @@
   let zoznam = nacitaj("ticker-yahoo-zoznam", ZACIATOCNY_ZOZNAM.slice());
 
   // ---- Akciové indexy – druhý, samostatný zoznam (prepínač 📈 Moje akcie | 🌍 Indexy) ----
-  // Synchronizuje sa spolu s akciami (rovnaký kód); push oznámenia sú len pre akcie.
+  // Synchronizuje sa spolu s akciami (rovnaký kód); upozornenia majú vlastnú hranicu (prahIndexy).
   const ZACIATOCNE_INDEXY = ["^GSPC", "^NDX", "^DJI", "^RUT", "^VIX", "^GDAXI", "^STOXX50E", "^FTSE", "^N225"];
   let indexy = nacitaj("ticker-indexy", ZACIATOCNE_INDEXY.slice());
   // zmena = true: zmenil ich používateľ → pri zapnutej synchronizácii sa odošlú do cloudu
   function ulozIndexy(zmena = true) {
     uloz("ticker-indexy", indexy);
     if (zmena) oznacZmenu();
+    naplanujPush();   // Worker musí poznať aktuálne indexy
   }
   // krajšie názvy známych indexov (Yahoo ich niekedy skracuje, napr. „DAX P“)
   const NAZVY_INDEXOV = {
@@ -864,6 +869,19 @@
   }
   const naIndexoch = () => nastavenia.pohlad === "indexy";
   const viditelny = () => naIndexoch() ? indexy : zoznam;   // zoznam, ktorý je práve na obrazovke
+
+  // ---- Hranice upozornení: akcie a indexy majú každé vlastnú ----
+  // Indexy sa hýbu oveľa menej ako akcie, preto majú menšie kroky. VIX (index strachu)
+  // skáče o desiatky percent a pohyb opačne ako trh, preto ho z upozornení vynechávame.
+  const HRANICE_AKCIE = [2, 3, 5, 10];
+  const HRANICE_INDEXY = [0.5, 1, 2, 3];
+  const BEZ_UPOZORNENI = ["^VIX"];
+  const prahAkcii = () => Number(nastavenia.prah) || 0;
+  const prahIndexov = () => Number(nastavenia.prahIndexy) || 0;
+  // hranica pre konkrétnu skratku (0 = bez upozornení)
+  const prahPre = (s) => BEZ_UPOZORNENI.includes(s) ? 0 : String(s).startsWith("^") ? prahIndexov() : prahAkcii();
+  const upozorneniaZapnute = () => prahAkcii() > 0 || prahIndexov() > 0;
+  const indexyNaUpozornenia = () => indexy.filter(s => !BEZ_UPOZORNENI.includes(s));
 
   // ---- Záloha zoznamu v IndexedDB ----
   // localStorage sa v Androide niekedy pri zatvorení nestihne zapísať alebo ho
@@ -1023,8 +1041,9 @@
     await synchronizuj();
     return { vCloude: zCloudu.length, pribudlo: pribudlo.length };
   }
-  let nastavenia = Object.assign({ zoradenie: "moje", mena: "povodna", prah: 3 },
+  let nastavenia = Object.assign({ zoradenie: "moje", mena: "povodna", prah: 3, prahIndexy: 1 },
                                  nacitaj("ticker-nastavenia", {}));
+  let tichyStartIndexov = !("prahIndexy" in nacitaj("ticker-nastavenia", {}));
   let udaje = {};   // skratka -> posledné údaje zo servera
   let kurzy = {};   // mena -> koľko EUR stojí 1 jednotka (napr. USD -> 0,91)
 
@@ -1091,7 +1110,7 @@
     // a iba keď sú zapnuté upozornenia – aby oznámenia prišli, aj keď sa na stránku práve nepozeráš.
     // Nikdy dve obnovy naraz (pri pomalom spojení by sa hromadili).
     if (obnovaBezi) return;
-    if (document.hidden && (!(Number(nastavenia.prah) > 0) || Date.now() - poslednaObnova < V_POZADI_KAZDYCH_MS)) return;
+    if (document.hidden && (!upozorneniaZapnute() || Date.now() - poslednaObnova < V_POZADI_KAZDYCH_MS)) return;
     obnovaBezi = true;
     poslednaObnova = Date.now();
     try { await obnovCeny(); } finally { obnovaBezi = false; }
@@ -1106,8 +1125,10 @@
     try {
       // Server vracia výsledky v rovnakom poradí, v akom sme sa pýtali
       // (Yahoo totiž napr. USDEUR=X premenuje na EUR=X).
-      // akcie (kvôli upozorneniam vždy) a pri pohľade na indexy aj indexy; Worker zvládne 30 naraz
-      const akcie = [...new Set(naIndexoch() ? indexy.concat(zoznam) : zoznam)].slice(0, 30 - kurzoveSkratky.length);
+      // zobrazený zoznam prvý; druhý zoznam iba ak má zapnuté upozornenia (akcie aj bez nich –
+      // ich ceny sú potrebné hneď po prepnutí). Worker zvládne 30 naraz.
+      const ostatne = naIndexoch() ? zoznam : (prahIndexov() > 0 ? indexyNaUpozornenia() : []);
+      const akcie = [...new Set(viditelny().concat(ostatne))].slice(0, 30 - kurzoveSkratky.length);
       const vysledky = await ziskaj("s=" + encodeURIComponent(akcie.concat(kurzoveSkratky).join(",")));
       vysledky.forEach((u, i) => {
         if (i < akcie.length) { if (zoznam.includes(akcie[i]) || indexy.includes(akcie[i])) udaje[akcie[i]] = upravIndex(u); }
@@ -1319,7 +1340,7 @@
     } else {
       const hlavna = vMene(u.cena, u.mena);
       const celkom = zmenaOdVcera(u);
-      const prah = Number(nastavenia.prah);
+      const prah = prahPre(skratka);
       let odznak = "";
       if (prah > 0 && Math.abs(celkom) >= prah) {
         trieda = celkom >= 0 ? " pozor-hore" : " pozor-dole";
@@ -1369,7 +1390,7 @@
     } else {
       const hlavna = vMene(u.cena, u.mena);
       const celkom = zmenaOdVcera(u);
-      const prah = Number(nastavenia.prah);
+      const prah = prahPre(skratka);
       if (prah > 0 && Math.abs(celkom) >= prah) trieda = celkom >= 0 ? " pozor-hore" : " pozor-dole";
       let mimoCena = "", mimoZmena = "";
       if (u.mimo) {
@@ -1417,19 +1438,36 @@
   //  • a raz za deň pri otočke z plusu do mínusu aj z mínusu do plusu (počíta sa aj premarket).
   // Rovnaké pravidlá má Worker pre push oznámenia (upozorneniaOdberu v cloudflare-worker.js).
   // Krok je vždy celá hranica, aby kolísanie okolo jednej hodnoty nespôsobilo záplavu oznámení.
+  // dvojice [zoznam, hranica] – akcie a indexy (bez VIX), iba tie so zapnutou hranicou
+  const zoznamyUpozorneni = () => [[zoznam, prahAkcii()], [indexyNaUpozornenia(), prahIndexov()]].filter(([, p]) => p > 0);
+
   function skontrolujUpozornenia() {
-    const prah = Number(nastavenia.prah);
-    if (!prah || !("Notification" in window) || Notification.permission !== "granted") return;
+    if (!upozorneniaZapnute() || !("Notification" in window) || Notification.permission !== "granted") return;
+    // Upozornenia na indexy sú nové – pri prvom spustení si ich stav iba zapamätáme, aby hneď
+    // neprišli oznámenia za všetko, čo sa dnes už stalo
+    if (tichyStartIndexov && indexyNaUpozornenia().every(s => udaje[s])) {
+      ticheZapamatanie(indexyNaUpozornenia(), prahIndexov());
+      tichyStartIndexov = false;
+      ulozNastavenia();
+    }
     const oznamene = nacitaj("ticker-oznamene", {});
     const znak = (x) => (x > 0 ? "+" : x < 0 ? "−" : "");
 
-    for (const s of zoznam) {
+    for (const [zoz, prah] of zoznamyUpozorneni()) for (const s of zoz) {
       const u = udaje[s];
       if (!u || u.chyba) continue;
+      // Index pred otvorením svojej burzy ukazuje ešte včerajší graf – dnes sa ním nezaoberáme
+      // (inak by včerajšie pohyby vyzerali ako dnešné otočky)
+      const index = jeIndex(u);
+      const graf = index ? (u.graf || []).filter(b => b[0] >= u.otvorenie) : (u.graf || []);
+      if (index && !graf.length) continue;
       const celkom = zmenaOdVcera(u);
       const den = new Date(u.otvorenie * 1000).toISOString().slice(0, 10);   // obchodný deň
       const cena = vMene(u.mimo ? u.mimo.cena : u.cena, u.mena);
-      const popisCeny = `${u.nazov}: ${cislo(cena.cena)} ${cena.mena}`;
+      // pri indexe je v nadpise jeho názov (S&P 500), pri akcii skratka (NVDA)
+      const meno = index ? u.nazov : s;
+      const popisCeny = index ? `Hodnota: ${cislo(u.cena)}` : `${u.nazov}: ${cislo(cena.cena)} ${cena.mena}`;
+      const pct = (x) => String(Math.abs(x)).replace(".", ",");   // 1.5 → „1,5“
       const klucOtocky = `${s}|${den}|otocka`, klucOtockyPlus = `${s}|${den}|otockaPlus`;
 
       // Úroveň = koľko celých hraníc je cena od včera (napr. +2 = nad +6 %, −1 = pod −3 %)
@@ -1445,12 +1483,12 @@
         const hranica = nova * prah;
         let nadpis, text;
         if (otocka) {
-          nadpis = `${s} ${smer > 0 ? "↗ otočka nahor" : "↘ otočka nadol"} ${percento(celkom)}`;
-          text = `${popisCeny} – vrátila sa na ${znak(hranica)}${Math.abs(hranica)} %` +
+          nadpis = `${meno} ${smer > 0 ? "↗ otočka nahor" : "↘ otočka nadol"} ${percento(celkom)}`;
+          text = `${popisCeny} – vrátila sa na ${znak(hranica)}${pct(hranica)} %` +
                  (hranica === 0 ? (smer < 0 ? " (pod včerajšiu cenu)" : " (nad včerajšiu cenu)") : "");
         } else {
-          nadpis = `${s} ${smer > 0 ? "▲" : "▼"} ${percento(celkom)}`;
-          text = `${popisCeny} (prekročené ${znak(hranica)}${Math.abs(hranica)} %)`;
+          nadpis = `${meno} ${smer > 0 ? "▲" : "▼"} ${percento(celkom)}`;
+          text = `${popisCeny} (prekročené ${znak(hranica)}${pct(hranica)} %)`;
         }
         // značka rovnaká ako vo Workeri – keby prišlo to isté oznámenie aj ako push, iba ho nahradí
         if (!pushStav.aktivny) ukazOznamenie(nadpis, text, `${s}|${hranica}${otocka ? "|o" : ""}`, smer);   // pri push ho pošle Worker
@@ -1461,16 +1499,16 @@
 
       // Otočky cez posledný záver (aj bez dosiahnutia hranice), raz za deň v každom smere:
       // dnes bola v pluse a teraz je pod záverom (do mínusu), alebo naopak (do plusu)
-      const bolaVPluse = (u.graf || []).some(b => b[1] > u.vcera);
-      const bolaVMinuse = (u.graf || []).some(b => b[1] < u.vcera);
+      const bolaVPluse = graf.some(b => b[1] > u.vcera);
+      const bolaVMinuse = graf.some(b => b[1] < u.vcera);
       if (celkom < 0 && bolaVPluse && !oznamene[klucOtocky]) {
         oznamene[klucOtocky] = 1;
-        if (!pushStav.aktivny) ukazOznamenie(`${s} ↘ otočka do mínusu ${percento(celkom)}`,
+        if (!pushStav.aktivny) ukazOznamenie(`${meno} ↘ otočka do mínusu ${percento(celkom)}`,
                       `${popisCeny} – dnes bola v pluse, teraz klesá pod včerajšiu cenu`, `${s}|otocka`, -1);
       }
       if (celkom > 0 && bolaVMinuse && !oznamene[klucOtockyPlus]) {
         oznamene[klucOtockyPlus] = 1;
-        if (!pushStav.aktivny) ukazOznamenie(`${s} ↗ otočka do plusu ${percento(celkom)}`,
+        if (!pushStav.aktivny) ukazOznamenie(`${meno} ↗ otočka do plusu ${percento(celkom)}`,
                       `${popisCeny} – dnes bola v mínuse, teraz stúpa nad včerajšiu cenu`, `${s}|otockaPlus`, 1);
       }
     }
@@ -1482,10 +1520,10 @@
 
   // Po zmene hranice si aktuálnu úroveň každej akcie iba ticho zapamätáme – oznámenie príde
   // až pri ďalšom prekročení (inak by zmena z 3 na 2 % hneď ohlásila všetko, čo je nad 2 %)
-  function ticheZapamatanie(prah) {
+  function ticheZapamatanie(zoz, prah) {
     if (!prah) return;
     const oznamene = nacitaj("ticker-oznamene", {});
-    for (const s of zoznam) {
+    for (const s of zoz) {
       const u = udaje[s];
       if (!u || u.chyba) continue;
       const den = new Date(u.otvorenie * 1000).toISOString().slice(0, 10);
@@ -1510,7 +1548,7 @@
   function ukazTlacidloOznameni() {
     const tlacidlo = document.getElementById("notifikacie");
     tlacidlo.hidden = !("Notification" in window) || Notification.permission !== "default"
-                      || Number(nastavenia.prah) === 0;
+                      || !upozorneniaZapnute();
   }
 
   document.getElementById("notifikacie").addEventListener("click", async () => {
@@ -1547,8 +1585,7 @@
     try {
       const reg = await navigator.serviceWorker.ready;
       let odber = await reg.pushManager.getSubscription();
-      const prah = Number(nastavenia.prah);
-      if (!prah) {   // upozornenia vypnuté → zariadenie odhlásime
+      if (!upozorneniaZapnute()) {   // upozornenia vypnuté pre akcie aj indexy → zariadenie odhlásime
         if (odber) {
           await postPush("zrus", { endpoint: odber.endpoint }).catch(() => {});
           await odber.unsubscribe();
@@ -1561,7 +1598,8 @@
       if (!k || !k.zapnute) throw new Error("push na Workeri nie je zapnutý");
       if (odber && pushStav.kluc && pushStav.kluc !== k.kluc) { await odber.unsubscribe(); odber = null; }   // nový kľúč
       if (!odber) odber = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: zB64u(k.kluc) });
-      const data = { odber: odber.toJSON(), zoznam: zoznam.slice(0, 30), prah };
+      const data = { odber: odber.toJSON(), zoznam: zoznam.slice(0, 30), prah: prahAkcii(),
+                     indexy: indexyNaUpozornenia().slice(0, 15), prahIndexy: prahIndexov() };
       // posielame iba pri zmene (a raz za deň pre istotu) – šetríme zápisy v úložisku
       const otlacok = JSON.stringify(data) + new Date().toISOString().slice(0, 10);
       if (otlacok !== pushStav.odoslane) await postPush("registruj", data);
@@ -2274,10 +2312,27 @@
   zoradenie.addEventListener("change", () => { nastavenia.zoradenie = zoradenie.value; ulozNastavenia(); });
 
   const prah = document.getElementById("prah");
-  prah.value = String(nastavenia.prah);
+  // Ponuka 🔔 sa mení podľa zobrazeného zoznamu – akcie a indexy majú každé vlastnú hranicu
+  function ukazPrah() {
+    const indexyNaObrazovke = naIndexoch();
+    const hranice = indexyNaObrazovke ? HRANICE_INDEXY : HRANICE_AKCIE;
+    const nazov = indexyNaObrazovke ? "pre indexy (bez VIX)" : "pre akcie";
+    prah.innerHTML = `<option value="0">🔕 vypnuté</option>` + hranice.map(h =>
+      `<option value="${h}">🔔 ±${String(h).replace(".", ",")} %</option>`).join("");
+    prah.title = `Upozornenie ${nazov} pri zmene od včera o ±hranicu`;
+    const aktualna = indexyNaObrazovke ? prahIndexov() : prahAkcii();
+    prah.value = hranice.includes(aktualna) ? String(aktualna) : "0";
+  }
+  ukazPrah();
   prah.addEventListener("change", () => {
-    nastavenia.prah = Number(prah.value);
-    ticheZapamatanie(nastavenia.prah);   // po zmene hranice neoznamovať hneď všetko, čo je už za ňou
+    const hodnota = Number(prah.value);
+    if (naIndexoch()) {
+      nastavenia.prahIndexy = hodnota;
+      ticheZapamatanie(indexyNaUpozornenia(), hodnota);   // po zmene hranice neoznamovať hneď všetko, čo je už za ňou
+    } else {
+      nastavenia.prah = hodnota;
+      ticheZapamatanie(zoznam, hodnota);
+    }
     ulozNastavenia();
     ukazTlacidloOznameni();
     skontrolujUpozornenia();
@@ -2524,6 +2579,7 @@
     if (!b || b.dataset.pohlad === (naIndexoch() ? "indexy" : "akcie")) return;
     nastavenia.pohlad = b.dataset.pohlad;
     uloz("ticker-nastavenia", nastavenia);
+    ukazPrah();   // 🔔 ukazuje hranicu zobrazeného zoznamu
     nakresli();
     obnov();
   });
