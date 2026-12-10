@@ -346,7 +346,8 @@
   .napoveda { position: absolute; inset: 0 13px; display: flex; align-items: center; overflow: hidden;
               white-space: nowrap; pointer-events: none; color: var(--tlmene); }
   #skratka:not(:placeholder-shown) + .napoveda { display: none; }
-  #aktualizovane { flex: none; white-space: nowrap; margin-left: auto; }   /* čas úplne vpravo */
+  #aktualizovane { flex: none; white-space: nowrap; margin-left: auto;   /* čas úplne vpravo, v žltom rámčeku */
+                   border: 1.5px solid #e6b800; border-radius: 6px; padding: 1px 6px; }
   .sprava:empty { display: none; }
   .prepinac.pohlad { flex: none; }   /* prepínač na začiatku riadku */
   .prepinac.pohlad button { font-weight: 600; }
