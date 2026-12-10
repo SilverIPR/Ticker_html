@@ -321,8 +321,9 @@
   .r-zmena .odznak { font-size: 0.85rem; padding: 3px 8px; min-width: 7.8rem; text-align: center; }   /* rovnaká šírka → ceny pod sebou */
   .karta.riadok .odober { grid-column: -2; position: static; width: 32px; height: 32px; line-height: 32px; font-size: 1.1rem; }
   /* ---- Prepínač Moje akcie / Indexy nad zoznamom ---- */
-  .prepinac.pohlad { display: flex; width: 100%; max-width: 420px; margin: 0 auto 12px; }
-  .prepinac.pohlad button { flex: 1; padding: 8px 10px; font-size: 0.95rem; font-weight: 600; }
+  /* v stavovom riadku úplne vpravo (ušetrí samostatný riadok) */
+  .prepinac.pohlad { margin-left: auto; flex: none; }
+  .prepinac.pohlad button { font-weight: 600; }
   /* ---- Ponuka obnovy zoznamu cez synchronizačný kód ---- */
   .ponuka-sync {
     display: flex; align-items: center; gap: 10px; margin-bottom: 12px; padding: 10px 12px;
@@ -534,6 +535,11 @@
   <span class="trh" id="trh">Načítavam …</span>
   <span id="aktualizovane"></span>
   <span class="sprava" id="sprava"></span>
+  <!-- prepínač zoznamu: moje akcie alebo akciové indexy (na mobile iba ikonky) -->
+  <span class="prepinac pohlad" id="pohlad" role="group" aria-label="Čo zobraziť">
+    <button type="button" data-pohlad="akcie" aria-pressed="true" title="Moje akcie">📈<span class="dlhe"> Akcie</span></button>
+    <button type="button" data-pohlad="indexy" aria-pressed="false" title="Akciové indexy">🌍<span class="dlhe"> Indexy</span></button>
+  </span>
   <div class="nastavenia">
     <label><span class="popis">Zoradiť</span>
       <select id="zoradenie" aria-label="Zoradiť">
@@ -567,11 +573,6 @@
 </div>
 
 <main>
-  <!-- prepínač zoznamu: moje akcie alebo akciové indexy -->
-  <div class="prepinac pohlad" id="pohlad" role="group" aria-label="Čo zobraziť">
-    <button type="button" data-pohlad="akcie" aria-pressed="true">📈 Moje akcie</button>
-    <button type="button" data-pohlad="indexy" aria-pressed="false">🌍 Indexy</button>
-  </div>
   <!-- ponuka obnovy zoznamu: začiatočný zoznam a bez synchronizácie (napr. prehliadač zmazal údaje) -->
   <div class="ponuka-sync" id="ponuka-sync" hidden>
     <span>Vidíš začiatočný zoznam akcií. <b>Máš synchronizačný kód?</b> Zadaj ho a načíta sa tvoj zoznam.</span>
@@ -1096,8 +1097,9 @@
         doplnok.forEach((u, i) => { if (!u.chyba) kurzy[chyba[i]] = u.cena; });
       }
       document.getElementById("sprava").textContent = "";
-      document.getElementById("aktualizovane").textContent =
-        "Aktualizované o " + new Date().toLocaleTimeString("sk-SK");
+      // na mobile iba „↻ 15:38:03“, aby sa do riadku zmestil aj prepínač akcie / indexy
+      document.getElementById("aktualizovane").innerHTML =
+        '<span class="dlhe">Aktualizované o </span><span class="kratke">↻ </span>' + new Date().toLocaleTimeString("sk-SK");
     } catch (e) {
       document.getElementById("sprava").textContent = "Nepodarilo sa načítať ceny. Skús to o chvíľu znova.";
     }
