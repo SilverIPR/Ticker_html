@@ -320,6 +320,15 @@
   .r-zmena small.dole { color: var(--pokles); }
   .r-zmena .odznak { font-size: 0.85rem; padding: 3px 8px; min-width: 7.8rem; text-align: center; }   /* rovnaká šírka → ceny pod sebou */
   .karta.riadok .odober { grid-column: -2; position: static; width: 32px; height: 32px; line-height: 32px; font-size: 1.1rem; }
+  /* ---- Ponuka obnovy zoznamu cez synchronizačný kód ---- */
+  .ponuka-sync {
+    display: flex; align-items: center; gap: 10px; margin-bottom: 12px; padding: 10px 12px;
+    border: 1px solid var(--akcent); border-radius: 12px; background: var(--karta); font-size: 0.9rem;
+  }
+  .ponuka-sync[hidden] { display: none; }
+  .ponuka-sync span { flex: 1; }
+  .ponuka-sync .hlavne { background: var(--akcent); color: white; padding: 8px 12px; white-space: nowrap; }
+  .ponuka-sync .odober { position: static; flex: none; width: 32px; height: 32px; line-height: 32px; }
   /* ---- Prehľad trhu ---- */
   .pod-zoznamom { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 16px; }
   .otvor-trh {
@@ -555,6 +564,12 @@
 </div>
 
 <main>
+  <!-- ponuka obnovy zoznamu: začiatočný zoznam a bez synchronizácie (napr. prehliadač zmazal údaje) -->
+  <div class="ponuka-sync" id="ponuka-sync" hidden>
+    <span>Vidíš začiatočný zoznam akcií. <b>Máš synchronizačný kód?</b> Zadaj ho a načíta sa tvoj zoznam.</span>
+    <button type="button" class="hlavne" id="ponuka-sync-zadat">☁️ Zadať kód</button>
+    <button type="button" class="odober" id="ponuka-sync-zavriet" title="Nemám kód" aria-label="Zavrieť">×</button>
+  </div>
   <div class="mriezka" id="mriezka"></div>
   <div class="pod-zoznamom">
     <button type="button" class="otvor-trh" id="otvor-trh">🌐 Prehľad trhu – objav ďalšie akcie</button>
@@ -702,6 +717,8 @@
       a vymazanie údajov stránok v prehliadači ho zmaže.</p>
     <p><b>☁️ Synchronizácia</b> (tlačidlo pod zoznamom) uloží zoznam aj v cloude (Cloudflare) pod kódom, ktorý si zvolíš.
       Na každom zariadení zadaj ten istý kód (alebo otvor skopírovaný odkaz) – zmeny sa prenesú do minúty.
+      Ak prehliadač údaje stránky zmaže (robí to napr. Brave), Ticker ukáže začiatočný zoznam a ponúkne
+      <b>☁️ Zadať kód</b> – po zadaní sa tvoj zoznam načíta z cloudu.
       V cloude je iba zoznam skratiek, žiadne osobné údaje; kód sa ukladá len ako odtlačok. Nastavenia (mena, zobrazenie …) má každé zariadenie vlastné.</p>
 
     <h3>iPhone a iPad</h3>
@@ -1285,6 +1302,7 @@
       ? zoradenyZoznam().map(riadky ? riadok : karta).join("")
       : '<p class="prazdne">Zatiaľ nesleduješ žiadnu akciu. Pridaj nejakú hore.</p>';
     ukazStavTrhu();
+    ukazPonukuSync();
   }
 
   // ---- Upozornenia ----
@@ -2380,6 +2398,23 @@
     sync = { kod: "", verzia: 0, neodoslane: false, posledna: 0, chyba: "" };
     ulozSync();
     ukazStavSync("Vypnuté. Zoznam ostal na tomto zariadení aj v cloude – kódom ho môžeš znova pripojiť.");
+  });
+
+  // Ponuka obnovy: začiatočný zoznam a vypnutá synchronizácia – zvyčajne prehliadač (napr. Brave)
+  // zmazal údaje stránky. Kód sa zadá v okne synchronizácie a načíta sa zoznam z cloudu.
+  function ukazPonukuSync() {
+    const zaciatocny = JSON.stringify(zoznam) === JSON.stringify(ZACIATOCNY_ZOZNAM);
+    document.getElementById("ponuka-sync").hidden =
+      !zaciatocny || !!sync.kod || nacitaj("ticker-bez-ponuky-sync", false);
+  }
+  document.getElementById("ponuka-sync-zadat").addEventListener("click", () => {
+    ukazStavSync();
+    syncOkno.showModal();
+    syncPole.focus();
+  });
+  document.getElementById("ponuka-sync-zavriet").addEventListener("click", () => {
+    uloz("ticker-bez-ponuky-sync", true);   // „nemám kód“ – viac neponúkať (kým prehliadač nezmaže údaje)
+    ukazPonukuSync();
   });
 
   // Odkaz z iného zariadenia (?sync=KOD): vyplníme kód a otvoríme okno, zapne sa až po potvrdení
