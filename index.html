@@ -208,7 +208,8 @@
   .mriezka .karta { transition: opacity 0.15s; }
   .mriezka.presuva-sa .karta:not(.presuvana) { opacity: 0.8; }
   .karta.pozor-hore { border-color: var(--rast); box-shadow: inset 0 0 0 1px var(--rast); }
-  .karta.pozor-dole { border-color: var(--pokles); box-shadow: inset 0 0 0 1px var(--pokles); }
+  /* červená je výraznejšia farba – rámček o pol pixela tenší, aby pôsobil rovnako ako zelený */
+  .karta.pozor-dole { border-color: var(--pokles); box-shadow: inset 0 0 0 0.5px var(--pokles); }
   .hlavicka { display: flex; align-items: baseline; gap: 8px; padding-right: 36px; min-width: 0; }
   .symbol { font-weight: 700; font-size: 1.1rem; }
   .nazov { color: var(--tlmene); font-size: 0.85rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
