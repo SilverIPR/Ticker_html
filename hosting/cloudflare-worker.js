@@ -4,7 +4,7 @@
 //   ?graf=KO&r=1mo        graf so sviečkami (r = 1d, 5d, 1mo, 6mo, 1y, 5y, 10y, max)
 //   ?hladaj=coca cola     vyhľadanie firmy podľa názvu
 //   ?trh=aktivne          prehľad trhu (aktivne, rast, pokles) – 100 akcií s cenami
-//   ?sync=KOD             zoznam uložený pod kódom (GET prečíta, POST uloží)
+//   ?sync=KOD             zoznam akcií (a indexov) uložený pod kódom (GET prečíta, POST uloží)
 //   ?push=…               push oznámenia (kluc, registruj, zrus, spravy)
 //
 // Celý tento súbor skopíruj do editora na Cloudflare (Ctrl+A, Ctrl+C) a klikni Nasadiť.
@@ -204,8 +204,11 @@ async function synchronizacia(request, env, kod) {
     if (!zoznam || zoznam.length > 100 || !zoznam.every(s => typeof s === "string" && SKRATKA.test(s))) {
       return { chyba: "zlý zoznam" };
     }
+    // zoznam akciových indexov (nepovinný; staršie verzie stránky ho neposielajú)
+    const indexy = Array.isArray(data?.indexy)
+      ? data.indexy.filter(s => typeof s === "string" && SKRATKA.test(s)).slice(0, 50) : undefined;
     const cas = Date.now();   // verzia = čas uloženia podľa servera (hodiny zariadení sa nepoužívajú)
-    await env.ZOZNAMY.put(kluc, JSON.stringify({ zoznam, cas }));
+    await env.ZOZNAMY.put(kluc, JSON.stringify(indexy ? { zoznam, indexy, cas } : { zoznam, cas }));
     return { ok: true, cas };
   }
   return (await env.ZOZNAMY.get(kluc, "json")) || { zoznam: null, cas: 0 };

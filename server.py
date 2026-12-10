@@ -192,7 +192,8 @@ def synchronizacia(kod, telo=None):
     if telo is None:
         return vsetky.get(kluc) or {"zoznam": None, "cas": 0}
     try:
-        zoznam = json.loads(telo).get("zoznam")
+        data = json.loads(telo)
+        zoznam = data.get("zoznam")
     except (ValueError, AttributeError):
         return {"chyba": "zlé údaje"}
     if (not isinstance(zoznam, list) or len(zoznam) > 100
@@ -200,6 +201,8 @@ def synchronizacia(kod, telo=None):
         return {"chyba": "zlý zoznam"}
     cas = int(time.time() * 1000)
     vsetky[kluc] = {"zoznam": zoznam, "cas": cas}
+    if isinstance(data.get("indexy"), list):   # zoznam akciových indexov (nepovinný)
+        vsetky[kluc]["indexy"] = [s for s in data["indexy"] if isinstance(s, str) and SKRATKA.fullmatch(s)][:50]
     SUBOR_SYNC.write_text(json.dumps(vsetky), "utf-8")
     return {"ok": True, "cas": cas}
 

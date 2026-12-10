@@ -680,7 +680,8 @@
       <li><b>▦ Karty / ☰ Riadky</b> – karty s grafom alebo kompaktné riadky bez grafov.</li>
       <li><b>📈 Moje akcie / 🌍 Indexy</b> (nad zoznamom) – prepína medzi tvojimi akciami a akciovými indexmi
         (S&amp;P 500, Nasdaq, Dow Jones, DAX, Nikkei …). Zoznam indexov sa upravuje rovnako (pridať hore, × odobrať,
-        podržaním presunúť). Indexy nemajú premarket ani afterhours; synchronizácia a push oznámenia sú iba pre akcie.</li>
+        podržaním presunúť). Indexy nemajú premarket ani afterhours. Synchronizácia prenáša akcie aj indexy,
+        push oznámenia sú iba pre akcie.</li>
       <li><b>×</b> odoberie akciu, <b>ťuknutie na kartu</b> otvorí detail.</li>
       <li><b>Zmena poradia:</b> pri zoradení „moje poradie“ <b>podrž prst</b> na karte (asi pol sekundy, mobil krátko zavibruje)
         a bez zdvihnutia ju posuň na nové miesto. Na počítači podrž tlačidlo myši. Pri okraji obrazovky sa stránka posúva sama.</li>
@@ -815,10 +816,14 @@
   let zoznam = nacitaj("ticker-yahoo-zoznam", ZACIATOCNY_ZOZNAM.slice());
 
   // ---- Akciové indexy – druhý, samostatný zoznam (prepínač 📈 Moje akcie | 🌍 Indexy) ----
-  // Ukladá sa iba v tomto zariadení; synchronizácia a push oznámenia sú len pre akcie.
+  // Synchronizuje sa spolu s akciami (rovnaký kód); push oznámenia sú len pre akcie.
   const ZACIATOCNE_INDEXY = ["^GSPC", "^NDX", "^DJI", "^RUT", "^VIX", "^GDAXI", "^STOXX50E", "^FTSE", "^N225"];
   let indexy = nacitaj("ticker-indexy", ZACIATOCNE_INDEXY.slice());
-  const ulozIndexy = () => uloz("ticker-indexy", indexy);
+  // zmena = true: zmenil ich používateľ → pri zapnutej synchronizácii sa odošlú do cloudu
+  function ulozIndexy(zmena = true) {
+    uloz("ticker-indexy", indexy);
+    if (zmena) oznacZmenu();
+  }
   // krajšie názvy známych indexov (Yahoo ich niekedy skracuje, napr. „DAX P“)
   const NAZVY_INDEXOV = {
     "^GSPC": "S&P 500", "^NDX": "Nasdaq 100", "^IXIC": "Nasdaq Composite", "^DJI": "Dow Jones",
@@ -922,14 +927,15 @@
     syncBezi = (async () => {
       try {
         if (sync.neodoslane) {
-          const odoslany = zoznam.slice();
+          // posielame akcie aj indexy; ak sa počas odosielania niečo zmenilo, pošle sa ešte raz
+          const odoslany = JSON.stringify({ zoznam, indexy });
           const odpoved = await fetch(ADRESA_DAT + "?sync=" + encodeURIComponent(sync.kod), {
             method: "POST",
-            body: JSON.stringify({ zoznam: odoslany }),   // text/plain – prehliadač sa nemusí pýtať vopred
+            body: odoslany,   // text/plain – prehliadač sa nemusí pýtať vopred
           });
           const v = overOdpovedSync(await odpoved.json(), true);
           sync.verzia = v.cas;
-          if (JSON.stringify(zoznam) === JSON.stringify(odoslany)) sync.neodoslane = false;
+          if (JSON.stringify({ zoznam, indexy }) === odoslany) sync.neodoslane = false;
         } else {
           const v = overOdpovedSync(await ziskaj("sync=" + encodeURIComponent(sync.kod)), false);
           // V cloude zoznam chýba (napr. ho niekto zmazal v Cloudflare), hoci toto zariadenie už bolo
@@ -940,12 +946,18 @@
             ulozSync();
           } else if (Array.isArray(v.zoznam) && v.cas > sync.verzia) {
             sync.verzia = v.cas;
+            let zmena = false;
             if (JSON.stringify(v.zoznam) !== JSON.stringify(zoznam)) {
               zoznam = v.zoznam;   // na inom zariadení niečo pridal alebo odobral
               ulozZoznam(false);
-              nakresli();
-              obnov();
+              zmena = true;
             }
+            if (Array.isArray(v.indexy) && JSON.stringify(v.indexy) !== JSON.stringify(indexy)) {
+              indexy = v.indexy;   // aj indexy (staršie zariadenia ich neposielajú – potom ostanú tunajšie)
+              ulozIndexy(false);
+              zmena = true;
+            }
+            if (zmena) { nakresli(); obnov(); }
           }
         }
         sync.posledna = Date.now();
@@ -973,6 +985,12 @@
     const pribudlo = tunajsie.filter(s => !zCloudu.includes(s));
     zoznam = [...zCloudu, ...pribudlo];
     ulozZoznam(false);
+    // indexy rovnako: z cloudu + tunajšie (nezmenený začiatočný zoznam indexov sa nepridáva)
+    if (Array.isArray(v.indexy) && v.indexy.length) {
+      const zaciatocneIdx = JSON.stringify(indexy) === JSON.stringify(ZACIATOCNE_INDEXY);
+      indexy = [...v.indexy, ...(zaciatocneIdx ? [] : indexy.filter(s => !v.indexy.includes(s)))];
+      ulozIndexy(false);
+    }
     sync = { kod, verzia: v.cas || 0, neodoslane: true, posledna: 0, chyba: "" };
     ulozSync();
     nakresli();

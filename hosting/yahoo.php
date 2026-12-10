@@ -190,7 +190,12 @@ if (isset($_GET['sync'])) {
             exit;
         }
         $cas = (int) round(microtime(true) * 1000);
-        file_put_contents($subor, json_encode(['zoznam' => array_values($zoznam), 'cas' => $cas]));
+        $ulozit = ['zoznam' => array_values($zoznam), 'cas' => $cas];
+        if (isset($data['indexy']) && is_array($data['indexy'])) {   // zoznam akciových indexov (nepovinný)
+            $ulozit['indexy'] = array_slice(array_values(array_filter($data['indexy'],
+                fn($s) => is_string($s) && preg_match('/^[A-Z0-9.\-^=]{1,15}$/', $s))), 0, 50);
+        }
+        file_put_contents($subor, json_encode($ulozit));
         echo json_encode(['ok' => true, 'cas' => $cas]);
         exit;
     }
