@@ -670,8 +670,9 @@
       <li><b>Zoradiť</b> – moje poradie, najväčší rast, pokles, pohyb alebo abeceda.</li>
       <li><b>USD / EUR</b> – ceny v pôvodnej mene alebo prepočítané na eurá.</li>
       <li><b>🔔 Upozorniť pri ±N %</b> – zvýrazní akciu a pošle oznámenie pri každom ďalšom násobku hranice
-        (pri ±3 %: 3, 6, 9 % …). Oznámenia chodia, kým je stránka otvorená – aj v pozadí (iná karta, minimalizované okno),
-        vtedy s oneskorením do minúty. Mobil však aplikácie v pozadí po čase uspí; po úplnom zatvorení oznámenia nechodia.</li>
+        (pri ±3 %: 3, 6, 9 % …). Po povolení oznámení chodia <b>aj keď je Ticker zatvorený</b>: ceny každú minútu
+        počas obchodovania (10:00 – 02:00 nášho času, pondelok – piatok) kontroluje server (Cloudflare Worker) a pošle push oznámenie.
+        Prihlásené sú tvoje akcie a hranica; po vypnutí upozornení (🔕) sa zariadenie odhlási.</li>
       <li><b>📲</b> nainštaluje stránku ako aplikáciu na plochu, <b>🌙 / ☀️</b> prepína tmavý a svetlý režim.</li>
     </ul>
 
@@ -688,7 +689,8 @@
         (štvorček so šípkou hore) → <b>Pridať na plochu</b>. Tlačidlo 📲 na iPhone ukáže tento návod.</li>
       <li><b>Ikona na ploche má vlastnú pamäť</b>, oddelenú od Safari, a Safari môže údaje stránky zmazať,
         ak ju asi 7 dní neotvoríš. Zapni preto <b>☁️ Synchronizáciu</b> – zoznam sa nestratí a bude všade rovnaký.</li>
-      <li><b>Oznámenia</b> fungujú iba v ikone pridanej na plochu (iOS 16.4 a novší) a iba kým je aplikácia otvorená.</li>
+      <li><b>Oznámenia</b> fungujú iba v ikone pridanej na plochu (iOS 16.4 a novší) – potom chodia aj pri zatvorenej aplikácii.
+        Oznámenia treba povoliť tlačidlom 🔔 priamo v aplikácii otvorenej z plochy.</li>
     </ul>
 
     <h3>Zdieľanie s inými</h3>
@@ -794,6 +796,7 @@
   // zmena = true: zmenil ho používateľ (pri zapnutej synchronizácii sa odošle do cloudu)
   function ulozZoznam(zmena = true) {
     if (zmena) oznacZmenu();
+    naplanujPush();   // Worker musí vedieť, ktoré akcie sledovať aj pri zatvorenej aplikácii
     try {
       localStorage.setItem("ticker-yahoo-zoznam", JSON.stringify(zoznam));
       ukladanieFunguje = localStorage.getItem("ticker-yahoo-zoznam") === JSON.stringify(zoznam);
@@ -1272,7 +1275,7 @@
           nadpis = `${s} ${smer > 0 ? "▲" : "▼"} ${percento(celkom)}`;
           text = `${popisCeny} (prekročené ${znak(hranica)}${Math.abs(hranica)} %)`;
         }
-        ukazOznamenie(nadpis, text, s, smer);
+        if (!pushStav.aktivny) ukazOznamenie(nadpis, text, s, smer);   // pri push ho pošle Worker
         oznamene[kluc] = { uroven: nova, smer };
         if (smer < 0 && celkom < 0 && stav.uroven > 0) oznamene[klucOtocky] = 1;   // otočka do mínusu už je v tomto oznámení
       }
@@ -1281,7 +1284,7 @@
       const bolaVPluse = (u.graf || []).some(b => b[1] > u.vcera);
       if (celkom < 0 && bolaVPluse && !oznamene[klucOtocky]) {
         oznamene[klucOtocky] = 1;
-        ukazOznamenie(`${s} ↘ otočka do mínusu ${percento(celkom)}`,
+        if (!pushStav.aktivny) ukazOznamenie(`${s} ↘ otočka do mínusu ${percento(celkom)}`,
                       `${popisCeny} – dnes bola v pluse, teraz klesá pod včerajšiu cenu`, s + "-otocka", -1);
       }
     }
@@ -1313,7 +1316,60 @@
     try { await Notification.requestPermission(); } catch (e) {}
     ukazTlacidloOznameni();
     skontrolujUpozornenia();
+    aktualizujPush();
   });
+
+  // ---- Push oznámenia – chodia aj pri zatvorenej aplikácii ----
+  // Zariadenie sa prihlási u Workera (zoznam akcií + hranica). Worker každú minútu skontroluje ceny
+  // a pošle push; text oznámenia zobrazí service worker (sw.js). Kým je push zapnutý, stránka sama
+  // oznámenia neposiela (inak by prišli dvakrát) – kartu však zvýrazní ako doteraz.
+  const pushPodpora = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window
+                      && location.hostname.endsWith("github.io");   // push má iba zverejnená stránka
+  var pushStav = Object.assign({ aktivny: false, odoslane: "", kluc: "" }, nacitaj("ticker-push", {}));
+  let casovacPush = null;
+  const zB64u = (s) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - s.length % 4) % 4)),
+    (z) => z.charCodeAt(0));
+
+  function naplanujPush() {   // po zmene zoznamu – chvíľu počkáme, keby prišlo viac zmien naraz
+    if (!pushPodpora) return;
+    clearTimeout(casovacPush);
+    casovacPush = setTimeout(aktualizujPush, 1500);
+  }
+  async function postPush(akcia, data) {
+    const odpoved = await fetch(ADRESA_DAT + "?push=" + akcia, { method: "POST", body: JSON.stringify(data) });
+    const v = await odpoved.json();
+    if (v.chyba) throw new Error(v.chyba);
+    return v;
+  }
+  async function aktualizujPush() {
+    if (!pushPodpora || Notification.permission !== "granted") return;
+    try {
+      const reg = await navigator.serviceWorker.ready;
+      let odber = await reg.pushManager.getSubscription();
+      const prah = Number(nastavenia.prah);
+      if (!prah) {   // upozornenia vypnuté → zariadenie odhlásime
+        if (odber) {
+          await postPush("zrus", { endpoint: odber.endpoint }).catch(() => {});
+          await odber.unsubscribe();
+        }
+        pushStav = { aktivny: false, odoslane: "", kluc: "" };
+        uloz("ticker-push", pushStav);
+        return;
+      }
+      const k = await ziskaj("push=kluc");
+      if (!k || !k.zapnute) throw new Error("push na Workeri nie je zapnutý");
+      if (odber && pushStav.kluc && pushStav.kluc !== k.kluc) { await odber.unsubscribe(); odber = null; }   // nový kľúč
+      if (!odber) odber = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: zB64u(k.kluc) });
+      const data = { odber: odber.toJSON(), zoznam: zoznam.slice(0, 30), prah };
+      // posielame iba pri zmene (a raz za deň pre istotu) – šetríme zápisy v úložisku
+      const otlacok = JSON.stringify(data) + new Date().toISOString().slice(0, 10);
+      if (otlacok !== pushStav.odoslane) await postPush("registruj", data);
+      pushStav = { aktivny: true, odoslane: otlacok, kluc: k.kluc };
+    } catch (e) {
+      pushStav.aktivny = false;   // push nefunguje → oznámenia posiela stránka ako doteraz
+    }
+    uloz("ticker-push", pushStav);
+  }
 
   // ---- Inštalácia na plochu (Chrome ponúkne, keď stránka spĺňa podmienky) ----
   let ponukaInstalacie = null;
@@ -1941,6 +1997,7 @@
     ulozNastavenia();
     ukazTlacidloOznameni();
     skontrolujUpozornenia();
+    aktualizujPush();
   });
 
   function ukazMenu() {
@@ -2215,6 +2272,7 @@
   ukazStavSync();
   synchronizuj();
   setInterval(synchronizuj, SYNC_KAZDYCH_MS);
+  aktualizujPush();   // prihlásenie na push oznámenia (ak sú povolené a zapnuté)
   // po návrate na stránku hneď čerstvé ceny aj zoznam
   document.addEventListener("visibilitychange", () => { if (!document.hidden) { obnov(); synchronizuj(); } });
 </script>
