@@ -315,6 +315,10 @@
   .r-nazov .symbol { font-size: 1rem; }
   /* nič v ľavej časti riadku nesmie prečnievať do čísel – radšej sa skráti trojbodkou */
   .r-nazov .symbol, .r-nazov .nazov { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+  /* Index (nemá riadok premarketu): cena a zmena sú dole, takže horný riadok je voľný –
+     názov indexu tam môže byť celý, aj keď je dlhší než jeho stĺpec */
+  .karta.riadok.riadok-index .r-cena, .karta.riadok.riadok-index .r-zmena { align-self: end; }
+  .karta.riadok.riadok-index .r-nazov .symbol { overflow: visible; max-width: none; width: max-content; position: relative; z-index: 1; }
   .r-cena, .r-zmena { display: flex; flex-direction: column; align-items: flex-end; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .r-cena b { font-size: 1.1rem; font-weight: 600; }
   .r-cena .mena { display: none; }   /* mena je zrejmá, šetríme miesto */
@@ -847,9 +851,9 @@
   // krajšie názvy známych indexov (Yahoo ich niekedy skracuje, napr. „DAX P“)
   const NAZVY_INDEXOV = {
     "^GSPC": "S&P 500", "^NDX": "Nasdaq 100", "^IXIC": "Nasdaq Composite", "^DJI": "Dow Jones",
-    "^RUT": "Russell 2000", "^VIX": "VIX", "^GDAXI": "DAX",
-    "^STOXX50E": "Euro Stoxx 50", "^FTSE": "FTSE 100", "^N225": "Nikkei 225",
-    "^FCHI": "CAC 40", "^HSI": "Hang Seng",
+    "^RUT": "Russell 2000", "^VIX": "VIX – index strachu", "^GDAXI": "DAX (Nemecko)",
+    "^STOXX50E": "Euro Stoxx 50", "^FTSE": "FTSE 100 (Londýn)", "^N225": "Nikkei 225 (Tokio)",
+    "^FCHI": "CAC 40 (Paríž)", "^HSI": "Hang Seng (Hongkong)",
   };
   // Indexy (skratka začína ^) nemajú premarket ani afterhours – Yahoo iba opakuje poslednú hodnotu
   const jeIndex = (u) => String(u.skratka || "").startsWith("^");
@@ -1379,6 +1383,7 @@
         <div class="r-cena"><b>${cislo(hlavna.cena)}</b><span class="mena"> ${hlavna.mena}</span>${mimoCena}</div>
         <div class="r-zmena"><span class="odznak ${smer(u.zmena)}">${sumaAPercento(sumaDna(hlavna.cena, u.zmena), u.zmena)}</span>${mimoZmena}</div>`;
     }
+    if (u && !u.chyba && jeIndex(u)) trieda += " riadok-index";
     return `<div class="karta riadok${trieda}" role="button" tabindex="0" data-skratka="${s}" aria-label="${s} – otvoriť graf">
       ${obsah}
       <button type="button" class="odober" data-skratka="${s}" title="Odobrať ${s}" aria-label="Odobrať ${s}">×</button>
