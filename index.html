@@ -318,7 +318,8 @@
   /* Index (nemá riadok premarketu): cena a zmena sú dole, takže horný riadok je voľný –
      názov indexu tam môže byť celý, aj keď je dlhší než jeho stĺpec */
   .karta.riadok.riadok-index .r-cena, .karta.riadok.riadok-index .r-zmena { align-self: end; }
-  .karta.riadok.riadok-index .r-nazov .symbol { overflow: visible; max-width: none; width: max-content; position: relative; z-index: 1; }
+  .karta.riadok.riadok-index .r-nazov .symbol { overflow: visible; max-width: none; width: max-content; position: relative; z-index: 1; line-height: 1.1; }
+  .karta.riadok.riadok-index .r-nazov { gap: 7px; }   /* názov vyššie, ďalej od čísel */
   .r-cena, .r-zmena { display: flex; flex-direction: column; align-items: flex-end; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .r-cena b { font-size: 1.1rem; font-weight: 600; }
   .r-cena .mena { display: none; }   /* mena je zrejmá, šetríme miesto */
