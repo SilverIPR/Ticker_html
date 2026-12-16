@@ -26,9 +26,12 @@ self.addEventListener("push", (e) => {
       });
     }
     for (const s of spravy) {
-      // rovnaká značka = to isté oznámenie (napr. opakovane poslané) → iba nahradí, nepípne znova
+      // to isté oznámenie doručené dvakrát (rovnaká značka aj čas) neukážeme znova
+      const uz = await self.registration.getNotifications({ tag: s.tag });
+      if (s.cas && uz.some(n => n.data?.cas === s.cas)) continue;
+      // nové oznámenie s rovnakou značkou nahradí staré a pípne znova (napr. opakovaná otočka)
       await self.registration.showNotification((s.smer > 0 ? "🟢 " : "🔴 ") + s.nadpis, {
-        body: s.text, tag: s.tag, renotify: false,
+        body: s.text, tag: s.tag, renotify: true, data: { cas: s.cas },
         icon: s.smer > 0 ? "ikona-hore.png" : "ikona-dole.png", badge: "odznak-96.png",
       });
     }
