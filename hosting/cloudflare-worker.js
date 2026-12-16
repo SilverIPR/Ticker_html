@@ -313,9 +313,9 @@ async function zmenaAkcie(skratka) {
     mena: meta.currency || "",
     den: zaciatok, teraz, vcera,
     celkom: (teraz - vcera) / vcera * 100,
-    // dnes (vrátane premarketu) bola nad / pod posledným záverom – rovnako ako aplikácia
-    bolaVPluse: body.some(b => b[1] > vcera),
-    bolaVMinuse: body.some(b => b[1] < vcera),
+    // najvyššia / najnižšia dnešná zmena v % (vrátane premarketu) – otočka sa počíta až od hranice odberu
+    najviac: Math.max(...body.map(b => (b[1] - vcera) / vcera * 100)),
+    najmenej: Math.min(...body.map(b => (b[1] - vcera) / vcera * 100)),
   };
 }
 
@@ -360,15 +360,16 @@ function upozorneniaOdberu(odber, data) {
       if (smer > 0 && d.celkom > 0 && st.uroven < 0) st.otockaPlus = true;   // otočka do plusu tiež
       st.uroven = nova; st.smer = smer;
     }
-    if (d.celkom < 0 && d.bolaVPluse && !st.otocka) {
+    // otočka cez záver iba ak bola cena dnes aspoň o hranicu na druhej strane (ako v aplikácii)
+    if (d.celkom < 0 && d.najviac >= prah && !st.otocka) {
       st.otocka = true;
       spravy.push({ nadpis: `${meno} ↘ otočka do mínusu ${percent(d.celkom)}`,
-                    text: `${cenaText} – dnes bola v pluse, teraz klesá pod včerajšiu cenu`, tag: `${s}|otocka`, smer: -1 });
+                    text: `${cenaText} – dnes bola nad +${pct(prah)} %, teraz klesá pod včerajšiu cenu`, tag: `${s}|otocka`, smer: -1 });
     }
-    if (d.celkom > 0 && d.bolaVMinuse && !st.otockaPlus) {
+    if (d.celkom > 0 && d.najmenej <= -prah && !st.otockaPlus) {
       st.otockaPlus = true;
       spravy.push({ nadpis: `${meno} ↗ otočka do plusu ${percent(d.celkom)}`,
-                    text: `${cenaText} – dnes bola v mínuse, teraz stúpa nad včerajšiu cenu`, tag: `${s}|otockaPlus`, smer: 1 });
+                    text: `${cenaText} – dnes bola pod −${pct(prah)} %, teraz stúpa nad včerajšiu cenu`, tag: `${s}|otockaPlus`, smer: 1 });
     }
     odber.stav[s] = st;
   }

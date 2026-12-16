@@ -759,8 +759,8 @@
       <li><b>USD / EUR</b> – ceny v pôvodnej mene alebo prepočítané na eurá.</li>
       <li><b>🔔 Upozorniť pri ±N %</b> – zvýrazní akciu a pošle oznámenie pri každom ďalšom násobku hranice
         (pri ±3 %: 3, 6, 9 % …). Okrem toho oznámi <b>otočky</b>: ↘/↗ keď sa cena vráti o celú hranicu späť,
-        a raz za deň <b>otočku do mínusu</b> (dnes – aj v premarkete – bola v pluse, teraz je pod posledným záverom)
-        a <b>otočku do plusu</b> (naopak). Po povolení oznámení chodia <b>aj keď je Ticker zatvorený</b>: ceny každú minútu
+        a raz za deň <b>otočku do mínusu</b> (dnes – aj v premarkete – bola v pluse aspoň o hranicu 🔔,
+        teraz je pod posledným záverom) a <b>otočku do plusu</b> (naopak). Po povolení oznámení chodia <b>aj keď je Ticker zatvorený</b>: ceny každú minútu
         počas obchodovania (10:00 – 02:00 nášho času, pondelok – piatok) kontroluje server (Cloudflare Worker) a pošle push oznámenie.
         Prihlásené sú tvoje akcie, indexy a hranice; po vypnutí upozornení (🔕) pre akcie aj indexy sa zariadenie odhlási.</li>
       <li><b>🔔 pri indexoch</b> – ponuka 🔔 nastavuje hranicu pre zoznam, ktorý je práve zobrazený. Indexy sa hýbu menej ako akcie,
@@ -1462,7 +1462,8 @@
   //  • pri každom prekročení ďalšieho násobku hranice (pri ±3 %: 3, 6, 9 % … hore aj dole),
   //  • a po každom oznámení aj pri otočke: keď sa cena vráti o celú hranicu späť
   //    (napr. po +6 % klesne na +3 % → „otočka nadol“),
-  //  • a raz za deň pri otočke z plusu do mínusu aj z mínusu do plusu (počíta sa aj premarket).
+  //  • a raz za deň pri otočke z plusu do mínusu aj z mínusu do plusu (počíta sa aj premarket),
+  //    ak bola cena dnes aspoň o hranicu na druhej strane.
   // Rovnaké pravidlá má Worker pre push oznámenia (upozorneniaOdberu v cloudflare-worker.js).
   // Krok je vždy celá hranica, aby kolísanie okolo jednej hodnoty nespôsobilo záplavu oznámení.
   // dvojice [zoznam, hranica] – akcie a indexy (bez VIX), iba tie so zapnutou hranicou
@@ -1524,19 +1525,21 @@
         if (smer > 0 && celkom > 0 && stav.uroven < 0) oznamene[klucOtockyPlus] = 1;   // otočka do plusu tiež
       }
 
-      // Otočky cez posledný záver (aj bez dosiahnutia hranice), raz za deň v každom smere:
-      // dnes bola v pluse a teraz je pod záverom (do mínusu), alebo naopak (do plusu)
-      const bolaVPluse = graf.some(b => b[1] > u.vcera);
-      const bolaVMinuse = graf.some(b => b[1] < u.vcera);
+      // Otočky cez posledný záver, raz za deň v každom smere: dnes bola aspoň o hranicu
+      // v pluse a teraz je pod záverom (do mínusu), alebo naopak (do plusu).
+      // Hľadá sa v celom dnešnom grafe – zachytí aj vrchol, keď aplikácia nebola otvorená.
+      const zmenyDnes = graf.map(b => (b[1] - u.vcera) / u.vcera * 100);
+      const bolaVPluse = zmenyDnes.some(z => z >= prah);
+      const bolaVMinuse = zmenyDnes.some(z => z <= -prah);
       if (celkom < 0 && bolaVPluse && !oznamene[klucOtocky]) {
         oznamene[klucOtocky] = 1;
         if (!pushStav.aktivny) ukazOznamenie(`${meno} ↘ otočka do mínusu ${percento(celkom)}`,
-                      `${popisCeny} – dnes bola v pluse, teraz klesá pod včerajšiu cenu`, `${s}|otocka`, -1);
+                      `${popisCeny} – dnes bola nad +${pct(prah)} %, teraz klesá pod včerajšiu cenu`, `${s}|otocka`, -1);
       }
       if (celkom > 0 && bolaVMinuse && !oznamene[klucOtockyPlus]) {
         oznamene[klucOtockyPlus] = 1;
         if (!pushStav.aktivny) ukazOznamenie(`${meno} ↗ otočka do plusu ${percento(celkom)}`,
-                      `${popisCeny} – dnes bola v mínuse, teraz stúpa nad včerajšiu cenu`, `${s}|otockaPlus`, 1);
+                      `${popisCeny} – dnes bola pod −${pct(prah)} %, teraz stúpa nad včerajšiu cenu`, `${s}|otockaPlus`, 1);
       }
     }
     // záznamy staršie ako 4 dni zahodíme
