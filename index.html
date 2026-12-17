@@ -372,10 +372,12 @@
   #aktualizovane { flex: none; white-space: nowrap; margin-left: auto;   /* čas úplne vpravo, v žltom rámčeku */
                    border: 1px solid var(--zlta); color: var(--zlta); background: var(--zlta-podklad); border-radius: 6px; padding: 1px 6px; }
   .sprava:empty { display: none; }
-  /* Akcie / Indexy na začiatku riadku – dve samostatné tlačidlá s medzerou, nie spojený prepínač */
-  .prepinac.pohlad { flex: none; gap: 6px; border: 0; border-radius: 0; overflow: visible; }
-  .prepinac.pohlad button { font-weight: 600; min-width: var(--ovladac); border: 1px solid var(--okraj); border-radius: 8px; }
-  .prepinac.pohlad button[aria-pressed="true"] { border-color: var(--akcent); }
+  .prepinac.pohlad { flex: none; }   /* prepínač na začiatku riadku */
+  .prepinac.pohlad button { font-weight: 600; }
+  /* Akcie / Indexy a Karty / Riadky – dve samostatné tlačidlá s medzerou, nie spojený prepínač */
+  .prepinac.oddeleny { gap: 6px; border: 0; border-radius: 0; overflow: visible; }
+  .prepinac.oddeleny button { min-width: var(--ovladac); border: 1px solid var(--okraj); border-radius: 8px; }
+  .prepinac.oddeleny button[aria-pressed="true"] { border-color: var(--akcent); }
   /* ---- Ponuka obnovy zoznamu cez synchronizačný kód ---- */
   .ponuka-sync {
     display: flex; align-items: center; gap: 10px; margin-bottom: 12px; padding: 10px 12px;
@@ -511,6 +513,7 @@
     .prepinac button { padding: 4px 7px; font-size: 0.8rem; }
     .stav .prepinac button { padding: 4px; }
     #prepinac-meny button { padding: 4px 5px; }
+    #zobrazenie { gap: 4px; }   /* ako medzery medzi ostatnými prvkami riadku */
     .zvoncek { padding: 4px; font-size: 0.8rem; }
     main { padding: 8px 8px 12px; }
     body {
@@ -602,7 +605,7 @@
   <!-- prvý riadok sa nikdy nezalamuje – pri nedostatku miesta sa skráti iba text stavu burzy -->
   <div class="stav-hore">
     <!-- prepínač zoznamu: moje akcie alebo akciové indexy (na mobile iba ikonky) -->
-    <span class="prepinac pohlad" id="pohlad" role="group" aria-label="Čo zobraziť">
+    <span class="prepinac oddeleny pohlad" id="pohlad" role="group" aria-label="Čo zobraziť">
       <button type="button" data-pohlad="akcie" aria-pressed="true" title="Moje akcie"><span class="ikona" aria-hidden="true">📈</span><span class="dlhe"> Akcie</span></button>
       <button type="button" data-pohlad="indexy" aria-pressed="false" title="Akciové indexy"><span class="ikona" aria-hidden="true">🌍</span><span class="dlhe"> Indexy</span></button>
     </span>
@@ -620,7 +623,7 @@
         <option value="abeceda">podľa abecedy</option>
       </select>
     </label>
-    <span class="prepinac" id="zobrazenie" role="group" aria-label="Zobrazenie">
+    <span class="prepinac oddeleny" id="zobrazenie" role="group" aria-label="Zobrazenie">
       <button type="button" data-zobrazenie="karty" aria-pressed="true" title="Karty s grafom"><span class="ikona" aria-hidden="true"><svg viewBox="0 0 18 18"><rect x="1" y="1" width="7" height="7" rx="1.5"/><rect x="10" y="1" width="7" height="7" rx="1.5"/><rect x="1" y="10" width="7" height="7" rx="1.5"/><rect x="10" y="10" width="7" height="7" rx="1.5"/></svg></span><span class="dlhe"> Karty</span></button>
       <button type="button" data-zobrazenie="riadky" aria-pressed="false" title="Iba riadky bez grafov"><span class="ikona" aria-hidden="true"><svg viewBox="0 0 18 18"><rect x="1" y="2" width="16" height="3" rx="1.5"/><rect x="1" y="7.5" width="16" height="3" rx="1.5"/><rect x="1" y="13" width="16" height="3" rx="1.5"/></svg></span><span class="dlhe"> Riadky</span></button>
     </span>
