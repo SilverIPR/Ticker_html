@@ -37,6 +37,8 @@
     --mimo: #b26a00;
     --tien: rgba(16, 24, 40, 0.25);
     color-scheme: light;
+    --ikona: 18px;    /* veľkosť všetkých ikoniek v horných troch riadkoch */
+    --ovladac: 34px;  /* výška tlačidiel a ponúk v 2. a 3. riadku */
   }
   :root[data-tema="tmavy"] {
     --pozadie: #0f141b;
@@ -72,7 +74,7 @@
     align-items: center;
     gap: 12px 24px;
   }
-  h1 { margin: 0; font-size: 1.4rem; }
+  h1 { margin: 0; font-size: 1.4rem; display: flex; align-items: center; gap: 6px; }
   h1 span { color: var(--akcent); }
   .tema {
     width: 40px;
@@ -80,7 +82,8 @@
     padding: 0;
     border: 1px solid var(--okraj);
     background: var(--jemne);
-    font-size: 1.2rem;
+    font-size: var(--ikona);
+    line-height: 1;
   }
   form { display: flex; gap: 8px; margin-left: auto; }
   input, select {
@@ -171,6 +174,20 @@
   .trh.otvoreny::before { background: var(--rast); }
   .trh.mimo::before { background: var(--mimo); }
   .sprava { color: var(--pokles); }
+  /* ikonka v hornej časti – všade rovnako veľká, nezávisle od veľkosti textu vedľa nej */
+  .ikona {
+    display: inline-flex; align-items: center; justify-content: center; flex: none;
+    width: 22px; height: 22px; font-size: var(--ikona); line-height: 1; vertical-align: middle;
+  }
+  .ikona svg { width: 16px; height: 16px; fill: currentColor; }
+  .stav .prepinac, .stav select, .stav .zvoncek { height: var(--ovladac); }
+  .stav .prepinac button, .stav .zvoncek:not([hidden]) {
+    display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  }
+  /* ponuka s ikonkou: ikonka leží nad jej ľavým okrajom, ťuknutie prejde na ponuku */
+  .s-ikonou { position: relative; display: flex; min-width: 0; flex: 1 1 auto; }
+  .s-ikonou .ikona { position: absolute; left: 6px; top: 50%; transform: translateY(-50%); pointer-events: none; }
+  .stav .s-ikonou select { padding-left: 32px; }
   .nastavenia { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin-left: auto; }
   .nastavenia label { display: flex; align-items: center; gap: 6px; }
   .prepinac { display: inline-flex; border: 1px solid var(--okraj); border-radius: 8px; overflow: hidden; }
@@ -477,14 +494,20 @@
     /* stav a nastavenia hustejšie, bez popisov (význam je v ponukách) */
     .stav { padding: 6px 10px; gap: 4px 10px; font-size: 0.8rem; }
     /* všetko v jednom riadku – pri nedostatku miesta sa zúžia iba ponuky (select) */
-    .nastavenia { margin-left: 0; width: 100%; gap: 5px; flex-wrap: nowrap; }
+    .nastavenia { margin-left: 0; width: 100%; gap: 4px; flex-wrap: nowrap; }
     .nastavenia label { flex: 1 1 auto; min-width: 0; }
     .nastavenia select { width: 100%; min-width: 2.6rem; text-overflow: ellipsis; }
     .nastavenia .prepinac, .nastavenia .zvoncek { flex: none; }
     .popis { display: none; }
+    /* ponuka so zvončekom: vždy celý text, bez šípky (ušetrí miesto); zužuje sa iba zoradenie */
+    .nastavenia label:has(.s-ikonou) { flex: none; }
+    .stav .s-ikonou select { appearance: none; -webkit-appearance: none; width: auto; padding: 4px 6px 4px 27px; }
+    .s-ikonou .ikona { left: 3px; }
     select { padding: 4px 4px; font-size: 0.85rem; }
     .prepinac button { padding: 4px 7px; font-size: 0.8rem; }
-    .zvoncek { padding: 4px 6px; font-size: 0.8rem; }
+    .stav .prepinac button { padding: 4px; }
+    #prepinac-meny button { padding: 4px 5px; }
+    .zvoncek { padding: 4px; font-size: 0.8rem; }
     main { padding: 8px 8px 12px; }
     body {
       padding-left: env(safe-area-inset-left);
@@ -532,6 +555,9 @@
     footer { padding-bottom: max(24px, env(safe-area-inset-bottom)); }
   }
 
+  /* veľmi úzky displej a obe dočasné tlačidlá (📲 aj 🔔): radšej druhý riadok ako prekrývanie */
+  @media (max-width: 350px) { .nastavenia { flex-wrap: wrap; } .nastavenia label:first-child { flex-basis: 42px; } }
+
   /* ---- Všetky čísla tučne (lepšia čitateľnosť) ----
      hlavné ceny a zmeny tučne, menšie čísla (osi grafov, popisy, časy) polotučne */
   .blok-ceny b, .r-cena b, .detail .blok-ceny b { font-weight: 700; }
@@ -555,7 +581,7 @@
 <body>
 
 <header>
-  <h1>📈 <span>Ticker</span><span class="podnadpis"> – moje akcie</span></h1>
+  <h1><span class="ikona" aria-hidden="true">📈</span> <span>Ticker</span><span class="podnadpis"> – moje akcie</span></h1>
   <button type="button" class="tema" id="tema" title="Prepnúť svetlý / tmavý režim" aria-label="Prepnúť svetlý / tmavý režim"></button>
   <form id="formular">
     <!-- nápoveda namiesto placeholdera: ak sa do políčka nezmestí, posúva sa (placeholder sa posúvať nedá) -->
@@ -573,8 +599,8 @@
   <div class="stav-hore">
     <!-- prepínač zoznamu: moje akcie alebo akciové indexy (na mobile iba ikonky) -->
     <span class="prepinac pohlad" id="pohlad" role="group" aria-label="Čo zobraziť">
-      <button type="button" data-pohlad="akcie" aria-pressed="true" title="Moje akcie">📈<span class="dlhe"> Akcie</span></button>
-      <button type="button" data-pohlad="indexy" aria-pressed="false" title="Akciové indexy">🌍<span class="dlhe"> Indexy</span></button>
+      <button type="button" data-pohlad="akcie" aria-pressed="true" title="Moje akcie"><span class="ikona" aria-hidden="true">📈</span><span class="dlhe"> Akcie</span></button>
+      <button type="button" data-pohlad="indexy" aria-pressed="false" title="Akciové indexy"><span class="ikona" aria-hidden="true">🌍</span><span class="dlhe"> Indexy</span></button>
     </span>
     <span class="trh" id="trh">Načítavam …</span>
     <span id="aktualizovane"></span>
@@ -591,24 +617,23 @@
       </select>
     </label>
     <span class="prepinac" id="zobrazenie" role="group" aria-label="Zobrazenie">
-      <button type="button" data-zobrazenie="karty" aria-pressed="true" title="Karty s grafom">▦<span class="dlhe"> Karty</span></button>
-      <button type="button" data-zobrazenie="riadky" aria-pressed="false" title="Iba riadky bez grafov">☰<span class="dlhe"> Riadky</span></button>
+      <button type="button" data-zobrazenie="karty" aria-pressed="true" title="Karty s grafom"><span class="ikona" aria-hidden="true"><svg viewBox="0 0 18 18"><rect x="1" y="1" width="7" height="7" rx="1.5"/><rect x="10" y="1" width="7" height="7" rx="1.5"/><rect x="1" y="10" width="7" height="7" rx="1.5"/><rect x="10" y="10" width="7" height="7" rx="1.5"/></svg></span><span class="dlhe"> Karty</span></button>
+      <button type="button" data-zobrazenie="riadky" aria-pressed="false" title="Iba riadky bez grafov"><span class="ikona" aria-hidden="true"><svg viewBox="0 0 18 18"><rect x="1" y="2" width="16" height="3" rx="1.5"/><rect x="1" y="7.5" width="16" height="3" rx="1.5"/><rect x="1" y="13" width="16" height="3" rx="1.5"/></svg></span><span class="dlhe"> Riadky</span></button>
     </span>
     <span class="prepinac" id="prepinac-meny" role="group" aria-label="Mena">
       <button type="button" data-mena="povodna" aria-pressed="true">USD</button>
       <button type="button" data-mena="EUR" aria-pressed="false">EUR</button>
     </span>
     <label><span class="popis">Upozorniť pri</span>
-      <select id="prah" aria-label="Upozorniť pri zmene o">
-        <option value="0">🔕 vypnuté</option>
-        <option value="2">🔔 ±2 %</option>
-        <option value="3">🔔 ±3 %</option>
-        <option value="5">🔔 ±5 %</option>
-        <option value="10">🔔 ±10 %</option>
-      </select>
+      <!-- zvonček je mimo ponuky (leží nad ňou), aby mal rovnakú veľkosť ako ostatné ikonky;
+           možnosti dopĺňa ukazPrah() -->
+      <span class="s-ikonou">
+        <span class="ikona" id="prah-ikona" aria-hidden="true">🔔</span>
+        <select id="prah" aria-label="Upozorniť pri zmene o"></select>
+      </span>
     </label>
-    <button type="button" class="zvoncek" id="instalovat" title="Inštalovať na plochu" aria-label="Inštalovať na plochu" hidden>📲<span class="dlhe"> Inštalovať na plochu</span></button>
-    <button type="button" class="zvoncek" id="notifikacie" title="Povoliť oznámenia" aria-label="Povoliť oznámenia" hidden>🔔<span class="dlhe"> Povoliť oznámenia</span></button>
+    <button type="button" class="zvoncek" id="instalovat" title="Inštalovať na plochu" aria-label="Inštalovať na plochu" hidden><span class="ikona" aria-hidden="true">📲</span><span class="dlhe"> Inštalovať na plochu</span></button>
+    <button type="button" class="zvoncek" id="notifikacie" title="Povoliť oznámenia" aria-label="Povoliť oznámenia" hidden><span class="ikona" aria-hidden="true">🔔</span><span class="dlhe"> Povoliť oznámenia</span></button>
   </div>
 </div>
 
@@ -2347,15 +2372,20 @@
     const indexyNaObrazovke = naIndexoch();
     const hranice = indexyNaObrazovke ? HRANICE_INDEXY : HRANICE_AKCIE;
     const nazov = indexyNaObrazovke ? "pre indexy (bez VIX)" : "pre akcie";
-    prah.innerHTML = `<option value="0">🔕 vypnuté</option>` + hranice.map(h =>
-      `<option value="${h}">🔔 ±${String(h).replace(".", ",")} %</option>`).join("");
+    prah.innerHTML = `<option value="0">vyp.</option>` + hranice.map(h =>
+      `<option value="${h}">±${String(h).replace(".", ",")} %</option>`).join("");
     prah.title = `Upozornenie ${nazov} pri zmene od včera o ±hranicu`;
     const aktualna = indexyNaObrazovke ? prahIndexov() : prahAkcii();
     prah.value = hranice.includes(aktualna) ? String(aktualna) : "0";
+    ukazPrahIkonu();
+  }
+  function ukazPrahIkonu() {
+    document.getElementById("prah-ikona").textContent = prah.value === "0" ? "🔕" : "🔔";
   }
   ukazPrah();
   prah.addEventListener("change", () => {
     const hodnota = Number(prah.value);
+    ukazPrahIkonu();
     if (naIndexoch()) {
       nastavenia.prahIndexy = hodnota;
       ticheZapamatanie(indexyNaUpozornenia(), hodnota);   // po zmene hranice neoznamovať hneď všetko, čo je už za ňou
