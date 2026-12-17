@@ -795,6 +795,7 @@
         a raz za deň <b>otočku do mínusu</b> (dnes – aj v premarkete – bola v pluse aspoň o hranicu 🔔,
         teraz je pod posledným záverom) a <b>otočku do plusu</b> (naopak). Po povolení oznámení chodia <b>aj keď je Ticker zatvorený</b>: ceny každú minútu
         počas obchodovania (10:00 – 02:00 nášho času, pondelok – piatok) kontroluje server (Cloudflare Worker) a pošle push oznámenie.
+        <b>Ťuknutie na oznámenie</b> otvorí rovno detail danej akcie alebo indexu.
         Prihlásené sú tvoje akcie, indexy a hranice; po vypnutí upozornení (🔕) pre akcie aj indexy sa zariadenie odhlási.</li>
       <li><b>🔔 pri indexoch</b> – ponuka 🔔 nastavuje hranicu pre zoznam, ktorý je práve zobrazený. Indexy sa hýbu menej ako akcie,
         preto majú menšie kroky (±0,5 / ±1 / ±2 / ±3 %, predvolene ±1 %). <b>VIX</b> (index strachu) sa do upozornení
@@ -2683,6 +2684,41 @@
       ? ukazStavSync("Toto zariadenie už má iný kód. Ak chceš prejsť na nový, najprv synchronizáciu vypni.")
       : ukazStavSync("Kód z odkazu je vyplnený – potvrď tlačidlom Zapnúť synchronizáciu.");
     syncOkno.showModal();
+  })();
+
+  // ---- Ťuknutie na oznámenie → detail akcie alebo indexu ----
+  // Zavretú aplikáciu otvorí service worker s adresou ?akcia=NVDA, otvorenej pošle správu { akcia }.
+  let poslednaZOznamenia = "";   // pri dvoch oznámeniach rýchlo po sebe platí posledné
+  async function otvorZOznamenia(skratka) {
+    if (typeof skratka !== "string" || !JE_SKRATKA.test(skratka)) return;   // adresu môže napísať hocikto
+    poslednaZOznamenia = skratka;
+    spravaEl.textContent = "Otváram " + skratka + " …";
+    try {
+      // vždy čerstvá cena – stránka mohla byť dlho v pozadí
+      const [u] = await ziskaj("s=" + encodeURIComponent(skratka));
+      if (u && !u.chyba) {
+        udaje[skratka] = upravIndex(u);
+        if (nastavenia.mena === "EUR" && u.mena && u.mena !== "EUR" && !kurzy[u.mena]) {
+          const [k] = await ziskaj("s=" + encodeURIComponent(u.mena.toUpperCase() + "EUR=X"));
+          if (k && !k.chyba) kurzy[u.mena] = k.cena;
+        }
+      }
+    } catch (e) { /* bez spojenia – ukážeme aspoň posledné známe údaje */ }
+    if (poslednaZOznamenia !== skratka) return;
+    const mam = udaje[skratka] && !udaje[skratka].chyba;
+    spravaEl.textContent = mam ? "" : "Detail " + skratka + " sa nepodarilo načítať. Skús to o chvíľu znova.";
+    if (mam) otvorDetail(skratka);
+  }
+  navigator.serviceWorker?.addEventListener("message", (e) => { if (e.data?.akcia) otvorZOznamenia(e.data.akcia); });
+  (() => {
+    const parametre = new URLSearchParams(location.search);
+    const skratka = parametre.get("akcia");
+    if (skratka === null) return;
+    // z adresy ju odstránime, aby sa detail neotváral znova pri každom obnovení stránky
+    parametre.delete("akcia");
+    const zvysok = parametre.toString();
+    history.replaceState(null, "", location.pathname + (zvysok ? "?" + zvysok : "") + location.hash);
+    otvorZOznamenia(skratka);
   })();
 
   // ---- Svetlý / tmavý režim ----

@@ -1,6 +1,6 @@
 // Service worker pre Ticker – zobrazuje oznámenia (hlavne v Androide) a prijíma push oznámenia,
 // ktoré posiela Cloudflare Worker aj vtedy, keď je aplikácia zatvorená.
-// Ťuknutie na oznámenie otvorí stránku Ticker.
+// Ťuknutie na oznámenie otvorí Ticker rovno na detaile akcie, ktorej sa oznámenie týka.
 const WORKER = "https://ticker.krasnan-ipr.workers.dev/";
 
 self.addEventListener("install", () => self.skipWaiting());
@@ -40,11 +40,17 @@ self.addEventListener("push", (e) => {
 
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();
+  // značka oznámenia začína skratkou: „NVDA|3“, „^GSPC|otocka“ (všeobecné oznámenie „ticker“ skratku nemá)
+  const tag = e.notification.tag || "";
+  const akcia = tag.includes("|") ? tag.split("|")[0] : "";
   e.waitUntil((async () => {
     const okna = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
-    for (const okno of okna) {
-      if ("focus" in okno) return okno.focus();
+    // iba okná Tickera – na tej istej adrese (github.io) môžu byť otvorené aj iné projekty
+    const okno = okna.find(o => o.url.startsWith(self.registration.scope) && "focus" in o);
+    if (okno) {
+      if (akcia) okno.postMessage({ akcia });   // otvorená stránka si detail otvorí sama
+      return okno.focus();
     }
-    return self.clients.openWindow("./");
+    return self.clients.openWindow(akcia ? "./?akcia=" + encodeURIComponent(akcia) : "./");
   })());
 });
