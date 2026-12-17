@@ -38,7 +38,7 @@
     --tien: rgba(16, 24, 40, 0.25);
     color-scheme: light;
     --ikona: 18px;    /* veľkosť všetkých ikoniek v horných troch riadkoch */
-    --ovladac: 34px;  /* výška tlačidiel a ponúk v 2. a 3. riadku */
+    --ovladac: 34px;  /* výška políčka, tlačidiel a ponúk v horných troch riadkoch */
   }
   :root[data-tema="tmavy"] {
     --pozadie: #0f141b;
@@ -77,8 +77,8 @@
   h1 { margin: 0; font-size: 1.4rem; display: flex; align-items: center; gap: 6px; }
   h1 span { color: var(--akcent); }
   .tema {
-    width: 40px;
-    height: 40px;
+    width: var(--ovladac);
+    height: var(--ovladac);
     padding: 0;
     border: 1px solid var(--okraj);
     background: var(--jemne);
@@ -96,6 +96,8 @@
     border-radius: 8px;
   }
   input { width: 240px; }
+  #skratka, #formular button { height: var(--ovladac); padding-top: 0; padding-bottom: 0; }
+  #formular button { font-size: 0.9rem; }
   header { position: relative; z-index: 5; }
   /* návrhy firiem pod políčkom */
   .navrhy {
@@ -481,7 +483,7 @@
 
   @media (max-width: 600px) {
     /* hlavička v jednom riadku: názov, políčko, Pridaj, téma */
-    header { padding: 8px 10px; padding-top: max(8px, env(safe-area-inset-top)); gap: 8px; flex-wrap: nowrap; }
+    header { padding: 6px 10px; padding-top: max(6px, env(safe-area-inset-top)); gap: 8px; flex-wrap: nowrap; }
     h1 { font-size: 1.1rem; white-space: nowrap; }
     .podnadpis { display: none; }
     form { margin-left: 0; flex: 1; min-width: 0; gap: 6px; }
@@ -489,7 +491,7 @@
     .pole-obal { flex: 1; min-width: 0; }
     .napoveda { inset: 0 11px; }
     form button { padding: 8px 12px; }
-    .tema { order: 3; width: 38px; height: 38px; flex-shrink: 0; }
+    .tema { order: 3; flex-shrink: 0; }
     .navrhy { right: 8px; left: 8px; width: auto; }
     /* stav a nastavenia hustejšie, bez popisov (význam je v ponukách) */
     .stav { padding: 6px 10px; gap: 4px 10px; font-size: 0.8rem; }
