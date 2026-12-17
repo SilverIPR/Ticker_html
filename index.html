@@ -204,7 +204,7 @@
   .zvoncek { padding: 5px 10px; background: var(--jemne); color: var(--text); font-size: 0.85rem; }
 
   /* ---- Karty ---- */
-  main { padding: 24px; }
+  main { padding: 24px 24px 0; }
   .mriezka {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
@@ -394,12 +394,13 @@
   .ponuka-sync .hlavne { background: var(--akcent); color: white; padding: 8px 12px; white-space: nowrap; }
   .ponuka-sync .odober { position: static; flex: none; width: 32px; height: 32px; line-height: 32px; }
   /* ---- Prehľad trhu ---- */
-  .pod-zoznamom { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 16px; }
-  .otvor-trh {
-    padding: 10px 18px;
-    background: var(--jemne);
-    color: var(--text);
-    font-size: 0.9rem;
+  .pod-zoznamom { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; max-width: 760px; margin: 16px auto 0; }
+  /* tri okienka pod zoznamom (Prehľad trhu, Synchronizácia, Pomocník) – rovnaká výška, písmo aj okraje */
+  .otvor-trh, .pomocnik summary {
+    display: flex; align-items: center; justify-content: center; gap: 6px;
+    box-sizing: border-box; width: 100%; min-height: 44px; padding: 8px 12px;   /* 44 px = pohodlné na ťuknutie prstom */
+    border-radius: 8px; background: var(--jemne); color: var(--text);
+    font-size: 0.9rem; font-weight: 600; line-height: 1.3; text-align: center;
   }
   /* ---- Synchronizácia ---- */
   .sync-detail p { margin: 0; line-height: 1.45; font-size: 0.9rem; }
@@ -436,8 +437,7 @@
   /* ---- Pomocník ---- */
   .pomocnik { max-width: 760px; margin: 0 auto; text-align: left; font-size: 0.85rem; line-height: 1.5; }
   .pomocnik summary {
-    cursor: pointer; text-align: center; padding: 8px 12px; border-radius: 8px;
-    background: var(--jemne); color: var(--text); font-weight: 600; list-style: none;
+    cursor: pointer; list-style: none;   /* vzhľad má spoločný s .otvor-trh */
   }
   .pomocnik summary::-webkit-details-marker { display: none; }
   .pomocnik[open] summary { margin-bottom: 4px; }
@@ -521,7 +521,7 @@
     #prepinac-meny button { padding: 4px 3px; }
     #zobrazenie, #prepinac-meny { gap: 4px; }   /* ako medzery medzi ostatnými prvkami riadku */
     .zvoncek { padding: 4px; font-size: 0.8rem; }
-    main { padding: 8px 8px 12px; }
+    main { padding: 8px 8px 0; }
     body {
       padding-left: env(safe-area-inset-left);
       padding-right: env(safe-area-inset-right);
@@ -565,7 +565,8 @@
       padding-top: max(12px, env(safe-area-inset-top));
       padding-bottom: max(14px, env(safe-area-inset-bottom));
     }
-    footer { padding-bottom: max(24px, env(safe-area-inset-bottom)); }
+    footer { padding: 8px 8px max(24px, env(safe-area-inset-bottom)); }   /* rovnako široké ako karty */
+    .pod-zoznamom { grid-template-columns: 1fr; margin-top: 8px; }
   }
 
   /* veľmi úzky displej a obe dočasné tlačidlá (📲 aj 🔔): radšej druhý riadok ako prekrývanie */
@@ -659,7 +660,7 @@
   </div>
   <div class="mriezka" id="mriezka"></div>
   <div class="pod-zoznamom">
-    <button type="button" class="otvor-trh" id="otvor-trh">🌐 Prehľad trhu – objav ďalšie akcie</button>
+    <button type="button" class="otvor-trh" id="otvor-trh">🌐 <span>Prehľad trhu – objav ďalšie akcie</span></button>
     <button type="button" class="otvor-trh" id="otvor-sync">☁️ <span id="sync-tlacidlo">Synchronizácia</span></button>
   </div>
 </main>
@@ -723,7 +724,7 @@
 
 <footer>
   <details class="pomocnik">
-    <summary>❓ Pomocník – čo stránka ukazuje, ako a odkiaľ</summary>
+    <summary>❓ <span>Pomocník – ako to funguje</span></summary>
 
     <h3>Odkiaľ sú údaje</h3>
     <ul>
