@@ -373,6 +373,8 @@
                    border: 1px solid var(--zlta); color: var(--zlta); background: var(--zlta-podklad); border-radius: 8px; padding: 0 6px;
                    /* rovnako vysoký ako tlačidlá vedľa neho; „pre“ zachová medzeru pred časom */
                    box-sizing: border-box; height: var(--ovladac); display: inline-flex; align-items: center; }
+  #aktualizovane.obnovuje { opacity: 0.45; }   /* po ťuknutí, kým sa sťahujú ceny */
+  #aktualizovane { transition: opacity 0.15s; }
   #aktualizovane:empty { display: none; }   /* kým sa nenačítajú prvé ceny */
   .sprava:empty { display: none; }
   .prepinac.pohlad { flex: none; }   /* prepínač na začiatku riadku */
@@ -614,7 +616,7 @@
       <button type="button" data-pohlad="indexy" aria-pressed="false" title="Akciové indexy"><span class="ikona" aria-hidden="true">🌍</span><span class="dlhe"> Indexy</span></button>
     </span>
     <span class="trh" id="trh">Načítavam …</span>
-    <span id="aktualizovane"></span>
+    <button type="button" id="aktualizovane" title="Aktualizovať ceny hneď"></button>
   </div>
   <span class="sprava" id="sprava"></span>
   <div class="nastavenia">
@@ -727,7 +729,8 @@
     <ul>
       <li><b>Yahoo Finance</b> – všetky ceny, grafy, vyhľadávanie aj prehľad trhu. Prehliadač nesmie čítať Yahoo priamo,
         preto sa pýta cez vlastného <b>prostredníka (Cloudflare Worker)</b>, ktorý údaje z Yahoo prepošle.</li>
-      <li>Ceny sa <b>obnovujú každých 10 sekúnd</b>, keď je stránka na obrazovke. V pozadí (iná karta, minimalizované okno)
+      <li>Ceny sa <b>obnovujú každých 10 sekúnd</b>, keď je stránka na obrazovke.
+        <b>Ťuknutie na čas</b> (žlté okienko ↻) ich obnoví hneď. V pozadí (iná karta, minimalizované okno)
         iba raz za minútu a iba pri zapnutých upozorneniach 🔔 – kvôli oznámeniam.
         Yahoo ich zvyčajne posiela takmer v reálnom čase, niekedy však môžu meškať.</li>
       <li>Kurz USD → EUR je tiež z Yahoo (EUR=X).</li>
@@ -1168,6 +1171,16 @@
     poslednaObnova = Date.now();
     try { await obnovCeny(); } finally { obnovaBezi = false; }
   }
+
+  // Ťuknutie na čas: ceny hneď, bez čakania na ďalších 10 s. Okienko na chvíľu zbledne, aby bolo
+  // vidieť, že ťuknutie zabralo; kým sa sťahuje, ďalšie ťuknutia nič nerobia.
+  document.getElementById("aktualizovane").addEventListener("click", async (e) => {
+    const okienko = e.currentTarget;
+    if (okienko.classList.contains("obnovuje")) return;
+    okienko.classList.add("obnovuje");
+    try { await Promise.all([obnov(), new Promise(hotovo => setTimeout(hotovo, 400))]); }
+    finally { okienko.classList.remove("obnovuje"); }
+  });
 
   async function obnovCeny() {
     // Okrem akcií si vypýtame aj kurzy mien na EUR (napr. USDEUR=X)
