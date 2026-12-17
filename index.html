@@ -372,8 +372,10 @@
   #aktualizovane { flex: none; white-space: nowrap; margin-left: auto;   /* čas úplne vpravo, v žltom rámčeku */
                    border: 1px solid var(--zlta); color: var(--zlta); background: var(--zlta-podklad); border-radius: 6px; padding: 1px 6px; }
   .sprava:empty { display: none; }
-  .prepinac.pohlad { flex: none; }   /* prepínač na začiatku riadku */
-  .prepinac.pohlad button { font-weight: 600; }
+  /* Akcie / Indexy na začiatku riadku – dve samostatné tlačidlá s medzerou, nie spojený prepínač */
+  .prepinac.pohlad { flex: none; gap: 6px; border: 0; border-radius: 0; overflow: visible; }
+  .prepinac.pohlad button { font-weight: 600; min-width: var(--ovladac); border: 1px solid var(--okraj); border-radius: 8px; }
+  .prepinac.pohlad button[aria-pressed="true"] { border-color: var(--akcent); }
   /* ---- Ponuka obnovy zoznamu cez synchronizačný kód ---- */
   .ponuka-sync {
     display: flex; align-items: center; gap: 10px; margin-bottom: 12px; padding: 10px 12px;
