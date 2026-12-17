@@ -369,8 +369,11 @@
   .napoveda { position: absolute; inset: 0 13px; display: flex; align-items: center; overflow: hidden;
               white-space: nowrap; pointer-events: none; color: var(--tlmene); }
   #skratka:not(:placeholder-shown) + .napoveda { display: none; }
-  #aktualizovane { flex: none; white-space: nowrap; margin-left: auto;   /* čas úplne vpravo, v žltom rámčeku */
-                   border: 1px solid var(--zlta); color: var(--zlta); background: var(--zlta-podklad); border-radius: 6px; padding: 1px 6px; }
+  #aktualizovane { flex: none; white-space: pre; margin-left: auto;   /* čas úplne vpravo, v žltom rámčeku */
+                   border: 1px solid var(--zlta); color: var(--zlta); background: var(--zlta-podklad); border-radius: 8px; padding: 0 6px;
+                   /* rovnako vysoký ako tlačidlá vedľa neho; „pre“ zachová medzeru pred časom */
+                   box-sizing: border-box; height: var(--ovladac); display: inline-flex; align-items: center; }
+  #aktualizovane:empty { display: none; }   /* kým sa nenačítajú prvé ceny */
   .sprava:empty { display: none; }
   .prepinac.pohlad { flex: none; }   /* prepínač na začiatku riadku */
   .prepinac.pohlad button { font-weight: 600; }
