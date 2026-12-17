@@ -374,7 +374,7 @@
   .sprava:empty { display: none; }
   .prepinac.pohlad { flex: none; }   /* prepínač na začiatku riadku */
   .prepinac.pohlad button { font-weight: 600; }
-  /* Akcie / Indexy a Karty / Riadky – dve samostatné tlačidlá s medzerou, nie spojený prepínač */
+  /* Akcie / Indexy, Karty / Riadky a USD / EUR – dve samostatné tlačidlá s medzerou, nie spojený prepínač */
   .prepinac.oddeleny { gap: 6px; border: 0; border-radius: 0; overflow: visible; }
   .prepinac.oddeleny button { min-width: var(--ovladac); border: 1px solid var(--okraj); border-radius: 8px; }
   .prepinac.oddeleny button[aria-pressed="true"] { border-color: var(--akcent); }
@@ -512,8 +512,8 @@
     select { padding: 4px 4px; font-size: 0.85rem; }
     .prepinac button { padding: 4px 7px; font-size: 0.8rem; }
     .stav .prepinac button { padding: 4px; }
-    #prepinac-meny button { padding: 4px 5px; }
-    #zobrazenie { gap: 4px; }   /* ako medzery medzi ostatnými prvkami riadku */
+    #prepinac-meny button { padding: 4px 3px; }
+    #zobrazenie, #prepinac-meny { gap: 4px; }   /* ako medzery medzi ostatnými prvkami riadku */
     .zvoncek { padding: 4px; font-size: 0.8rem; }
     main { padding: 8px 8px 12px; }
     body {
@@ -627,7 +627,7 @@
       <button type="button" data-zobrazenie="karty" aria-pressed="true" title="Karty s grafom"><span class="ikona" aria-hidden="true"><svg viewBox="0 0 18 18"><rect x="1" y="1" width="7" height="7" rx="1.5"/><rect x="10" y="1" width="7" height="7" rx="1.5"/><rect x="1" y="10" width="7" height="7" rx="1.5"/><rect x="10" y="10" width="7" height="7" rx="1.5"/></svg></span><span class="dlhe"> Karty</span></button>
       <button type="button" data-zobrazenie="riadky" aria-pressed="false" title="Iba riadky bez grafov"><span class="ikona" aria-hidden="true"><svg viewBox="0 0 18 18"><rect x="1" y="2" width="16" height="3" rx="1.5"/><rect x="1" y="7.5" width="16" height="3" rx="1.5"/><rect x="1" y="13" width="16" height="3" rx="1.5"/></svg></span><span class="dlhe"> Riadky</span></button>
     </span>
-    <span class="prepinac" id="prepinac-meny" role="group" aria-label="Mena">
+    <span class="prepinac oddeleny" id="prepinac-meny" role="group" aria-label="Mena">
       <button type="button" data-mena="povodna" aria-pressed="true">USD</button>
       <button type="button" data-mena="EUR" aria-pressed="false">EUR</button>
     </span>
