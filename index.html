@@ -355,7 +355,9 @@
   /* v stavovom riadku úplne vpravo (ušetrí samostatný riadok); riadok sa nezalamuje –
      pri nedostatku miesta sa skráti iba text stavu burzy („Premarket – burza sa otv…“) */
   .stav-hore { display: flex; align-items: center; gap: 4px 12px; width: 100%; min-width: 0; }
-  .stav-hore .trh { flex: 0 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; }
+  .stav-hore .trh { flex: 0 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; display: flex; align-items: center; }
+  .trh::before { flex: none; }   /* bodka stojí na mieste… */
+  .trh-vyrez { flex: 0 1 auto; min-width: 0; overflow: hidden; }   /* …a text sa posúva iba vo výreze vedľa nej */
   /* text, ktorý sa nezmestí, sa pomaly posúva tam a späť (na začiatku a na konci chvíľu postojí) */
   .trh-text, .napoveda-text { display: inline-block; }
   .trh-text.posuva-sa, .napoveda-text.posuva-sa { animation: posunTextu var(--trvanie, 6s) ease-in-out infinite alternate; }
@@ -1241,7 +1243,7 @@
     if (trh.dataset.text === text) return;
     trh.dataset.text = text;
     trh.className = "trh " + trieda;
-    trh.innerHTML = `<span class="trh-text">${bezpecne(text)}</span>`;
+    trh.innerHTML = `<span class="trh-vyrez"><span class="trh-text">${bezpecne(text)}</span></span>`;
     nastavPosuvanyText();
   }
 
@@ -1257,8 +1259,8 @@
     text.classList.add("posuva-sa");
   }
   function nastavPosuvanyText() {
-    const trh = document.getElementById("trh");
-    posuvajText(trh, trh.querySelector(".trh-text"));
+    const vyrez = document.querySelector("#trh .trh-vyrez");   // kým sa ceny nenačítajú, ešte nie je
+    posuvajText(vyrez, vyrez && vyrez.querySelector(".trh-text"));
     const napoveda = document.querySelector(".napoveda");
     posuvajText(napoveda, napoveda.querySelector(".napoveda-text"));
   }
