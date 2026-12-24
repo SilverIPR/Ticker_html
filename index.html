@@ -494,8 +494,10 @@
   .odkaz { color: var(--akcent); font-size: 0.85rem; }
 
   @media (max-width: 600px) {
-    /* nižšie horné tri riadky: tlačidlá a políčka 28 px, písmo, ikonky aj šírka tlačidiel ostávajú */
-    :root { --ovladac: 28px; }
+    /* nižšie horné tri riadky: podlhovasté tlačidlá a políčka (22 px), písmo, ikonky aj šírka tlačidiel ostávajú */
+    :root { --ovladac: 22px; }
+    header .ikona, .stav .ikona { height: 18px; }
+    #skratka { line-height: 20px; }
     .tema, .stav .prepinac.oddeleny button { min-width: 34px; }
     .stav .prepinac button, .stav select, .stav .s-ikonou select, .stav .zvoncek { padding-top: 0 !important; padding-bottom: 0 !important; }
     /* hlavička v jednom riadku: názov, políčko, Pridaj, téma */
