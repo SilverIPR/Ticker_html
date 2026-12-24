@@ -150,6 +150,8 @@
     outline: 2px solid var(--akcent);
     outline-offset: 2px;
   }
+  /* dotykový displej: po výbere z ponuky by na nej modrý obrys zostal svietiť (je určený pre klávesnicu) */
+  @media (hover: none) and (pointer: coarse) { .stav select:focus-visible { outline: none; } }
 
   /* ---- Riadok so stavom burzy a nastaveniami ---- */
   .stav {
