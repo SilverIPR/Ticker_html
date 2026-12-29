@@ -1212,10 +1212,13 @@
       // Server vracia výsledky v rovnakom poradí, v akom sme sa pýtali
       // (Yahoo totiž napr. USDEUR=X premenuje na EUR=X).
       // zobrazený zoznam prvý; druhý zoznam iba ak má zapnuté upozornenia (akcie aj bez nich –
-      // ich ceny sú potrebné hneď po prepnutí). Worker zvládne 30 naraz.
+      // ich ceny sú potrebné hneď po prepnutí). Worker zvládne 30 naraz – dlhší zoznam
+      // rozdelíme na viac požiadaviek po 30, ktoré bežia súbežne.
       const ostatne = naIndexoch() ? zoznam : (prahIndexov() > 0 ? indexyNaUpozornenia() : []);
-      const akcie = [...new Set(viditelny().concat(ostatne))].slice(0, 30 - kurzoveSkratky.length);
-      const vysledky = await ziskaj("s=" + encodeURIComponent(akcie.concat(kurzoveSkratky).join(",")));
+      const akcie = [...new Set(viditelny().concat(ostatne))];
+      const vsetky = akcie.concat(kurzoveSkratky), davky = [];
+      for (let i = 0; i < vsetky.length; i += 30) davky.push(vsetky.slice(i, i + 30));
+      const vysledky = (await Promise.all(davky.map(d => ziskaj("s=" + encodeURIComponent(d.join(",")))))).flat();
       vysledky.forEach((u, i) => {
         if (i < akcie.length) { if (zoznam.includes(akcie[i]) || indexy.includes(akcie[i])) udaje[akcie[i]] = upravIndex(u); }
         else if (!u.chyba) kurzy[zoznamMien[i - akcie.length]] = u.cena;
