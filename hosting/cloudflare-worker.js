@@ -187,14 +187,15 @@ async function cislaAkcie(skratka, env) {
 // Dátumy najbližších výsledkov firiem (Alpha Vantage). Jedna odpoveď obsahuje všetky firmy na 3 mesiace,
 // preto ju stiahneme raz za deň a uložíme do KV – zadarmo je iba 25 stiahnutí denne.
 const VYSLEDKY_PLATIA_MS = 20 * 3600 * 1000;
-const VYSLEDKY_ZNOVA_MS = 3 * 3600 * 1000;   // po neúspechu skúsime až o 3 hodiny
+const VYSLEDKY_ZNOVA_MS = 3600 * 1000;   // po neúspechu skúsime o hodinu
 let vysledkyPamat = null;   // { cas, pokus, firmy: { KO: ["2027-02-09", "pred" | "po" | ""] } }
 
 async function stiahniVysledky(kluc) {
   const odpoved = await fetch("https://www.alphavantage.co/query?function=EARNINGS_CALENDAR&horizon=3month&apikey=" +
-    encodeURIComponent(kluc), { signal: AbortSignal.timeout(10000) });
+    encodeURIComponent(kluc), { headers: { "User-Agent": "Mozilla/5.0" }, signal: AbortSignal.timeout(10000) });
+  const text = await odpoved.text();
   const firmy = {};
-  for (const riadok of (await odpoved.text()).split(/\r?\n/)) {
+  for (const riadok of text.split(/\r?\n/)) {
     // skratka, názov (môže byť v úvodzovkách s čiarkou), dátum, …, čas dňa
     const m = riadok.match(/^([A-Z0-9.\-]+),(?:"(?:[^"]|"")*"|[^,]*),(\d{4}-\d\d-\d\d),.*,([^,]*)$/);
     if (!m) continue;
@@ -202,8 +203,7 @@ async function stiahniVysledky(kluc) {
     if (firmy[skratka] && firmy[skratka][0] <= m[2]) continue;   // necháme najbližší termín
     firmy[skratka] = [m[2], m[3] === "pre-market" ? "pred" : m[3] === "post-market" ? "po" : ""];
   }
-  // pri chybe príde text – neposielame ho ďalej, môže v ňom byť kľúč
-  if (Object.keys(firmy).length < 100) throw new Error("zoznam výsledkov neprišiel");
+  if (Object.keys(firmy).length < 100) throw new Error(odpoved.status + " " + text.slice(0, 1000));   // pri chybe príde text
   return firmy;
 }
 
@@ -214,20 +214,22 @@ async function najblizsieVysledky(skratka, env) {
   try {
     const teraz = Date.now();
     const stare = (v) => !v || (teraz - v.cas > VYSLEDKY_PLATIA_MS && teraz - v.pokus > VYSLEDKY_ZNOVA_MS);
-    if (stare(vysledkyPamat)) vysledkyPamat = await env.ZOZNAMY.get("vysledky", "json");
+    if (stare(vysledkyPamat)) vysledkyPamat = await env.ZOZNAMY.get("vysledky:firmy", "json");
     if (stare(vysledkyPamat)) {
       const predtym = vysledkyPamat || { cas: 0, firmy: {} };
       // pokus zapíšeme hneď, aby súbežné požiadavky nesťahovali to isté
       vysledkyPamat = { ...predtym, pokus: teraz };
       try {
         vysledkyPamat = { cas: teraz, pokus: teraz, firmy: await stiahniVysledky(kluc) };
-      } catch (e) { /* ostanú predošlé dátumy */ }
-      await env.ZOZNAMY.put("vysledky", JSON.stringify(vysledkyPamat));
+      } catch (e) {   // ostanú predošlé dátumy; dôvod uložíme bez kľúča (Alpha Vantage ho v texte opakuje)
+        vysledkyPamat.dovod = String(e.message || e).split(kluc).join("***").replace(/\s+/g, " ").slice(0, 300);
+      }
+      await env.ZOZNAMY.put("vysledky:firmy", JSON.stringify(vysledkyPamat));
     }
     const dnesNY = new Date(teraz).toLocaleDateString("en-CA", { timeZone: "America/New_York" });   // RRRR-MM-DD
     const v = vysledkyPamat.firmy[skratka];
     return { vysledky: v && v[0] >= dnesNY ? { datum: v[0], kedy: v[1] } : null,
-             vysledkyStav: vysledkyPamat.cas ? "ok" : "zoznam neprišiel" };
+             vysledkyStav: vysledkyPamat.dovod ? "zoznam neprišiel: " + vysledkyPamat.dovod : "ok" };
   } catch (e) {
     return { vysledky: null, vysledkyStav: "chyba" };
   }
