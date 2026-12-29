@@ -1,0 +1,20 @@
+# Dátumy výsledkov firiem z Alpha Vantage. Zatiaľ iba skúška, spúšťa sa ručne a nič neukladá.
+name: Výsledky firiem
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  skuska:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Stiahnuť zoznam
+        env:
+          KLUC: ${{ secrets.ALPHAVANTAGE_KLUC }}
+        run: |
+          curl -sS -m 30 -o zoznam.csv -w "stav %{http_code}, %{size_download} B\n" \
+            "https://www.alphavantage.co/query?function=EARNINGS_CALENDAR&horizon=3month&apikey=$KLUC"
+          echo "riadkov: $(wc -l < zoznam.csv)"
+          head -c 300 zoznam.csv
+          grep -E '^(KO|MCD|AAPL),' zoznam.csv
