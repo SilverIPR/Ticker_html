@@ -826,7 +826,7 @@
 
     <h3>Detail (dlhší graf)</h3>
     <table>
-      <tr><td><b>1D</b></td><td>dnešný deň od otvorenia vrátane afterhours, interval 1m / 2m / 5m / 15m podľa voľby; sviečky po 1m a 2m sa posúvajú prstom do strany</td></tr>
+      <tr><td><b>1D</b></td><td>dnešný deň od otvorenia vrátane afterhours, interval 1m / 2m / 5m / 15m podľa voľby; sviečky po 1m a 2m sa posúvajú prstom do strany a os s cenami sa prispôsobí zobrazenému úseku</td></tr>
       <tr><td><b>1T</b></td><td>týždeň, bod každých 15 minút</td></tr>
       <tr><td><b>1M, 6M, 1R</b></td><td>bod za každý obchodný deň</td></tr>
       <tr><td><b>5R, 10R</b></td><td>bod za každý týždeň</td></tr>
@@ -1368,7 +1368,8 @@
   function okruhlaOs(min, max, useky) {
     const hrubyKrok = (max - min || Math.abs(max) * 0.02 || 1) / useky;
     const rad = Math.pow(10, Math.floor(Math.log10(hrubyKrok)));
-    const krok = [1, 2, 2.5, 5, 10].map(n => n * rad).find(k => k >= hrubyKrok * 0.999);
+    // krok 0,025 vynecháme – pri dvoch desatinných miestach by boli popisy nerovnomerné (94,65 · 94,68 · 94,70)
+    const krok = (rad < 0.09 ? [1, 2, 5, 10] : [1, 2, 2.5, 5, 10]).map(n => n * rad).find(k => k >= hrubyKrok * 0.999);
     const od = Math.floor(min / krok) * krok, po = Math.ceil(max / krok) * krok;
     const desatinne = Math.min(2, (String(+krok.toFixed(6)).split(".")[1] || "").length);
     const ceny = [];
@@ -2072,8 +2073,10 @@
     const vsetkyCeny = sv ? sv.flatMap(s => [s.h, s.l]) : ceny;
     const min = Math.min(...vsetkyCeny, ...zVcera), max = Math.max(...vsetkyCeny, ...zVcera);
     // Zvislá os s okrúhlymi cenami (na vysokom grafe viac čísel)
-    const osCien = okruhlaOs(min, max, V > 420 ? 6 : 4);
-    const osMin = osCien.od, osMax = osCien.po, cenyNaOsi = osCien.ceny, cisloOsi = osCien.text;
+    const usekyOsi = V > 420 ? 6 : 4;
+    let osMin, osMax, cenyNaOsi, cisloOsi;   // pri posúvaní grafu sa menia podľa zobrazeného úseku
+    const nastavOs = (o) => { osMin = o.od; osMax = o.po; cenyNaOsi = o.ceny; cisloOsi = o.text; };
+    nastavOs(okruhlaOs(min, max, usekyOsi));
     const cenaTeraz = ceny[ceny.length - 1];
     // pravý okraj na šírku najdlhšej ceny na osi alebo štítku aktuálnej ceny (6 px medzera + text + rezerva)
     const L = 8, H = 20, D = 26;   // okraje
@@ -2129,6 +2132,8 @@
     const farba = posledna >= (vcera !== null ? prepocet(vcera) : prva) ? "rast" : "pokles";
 
     let svg = "";
+    const zostav = () => {   // poskladá graf podľa aktuálnej osi (pri posúvaní aj opakovane)
+    svg = naOsi = stojace = "";
     // premarket a afterhours: tmavší podklad s popisom (iba pri zobrazení „Deň“)
     if (den) {
       // Nápis je vždy – do úzkeho pásu sa zmestí aspoň skratka
@@ -2156,9 +2161,11 @@
       svg += napisBezPodkladu(Math.max(den.otvorenie, dnesOd), Math.min(den.zatvorenie, t1), "OTVORENÉ", "OTV");
       svg += pasmo(den.zatvorenie, t1, "AFTERHOURS", "AH");
       const yv = y(prepocet(vcera));
-      svg += `<line x1="${L}" x2="${S - R}" y1="${yv}" y2="${yv}" stroke="var(--tlmene)" stroke-dasharray="4 4"/>`;
+      const vidnoVcera = yv >= (posuvny ? H : 0) && yv <= V - D;   // pri priblíženej osi môže byť včerajšia cena mimo grafu
+      if (vidnoVcera) svg += `<line x1="${L}" x2="${S - R}" y1="${yv}" y2="${yv}" stroke="var(--tlmene)" stroke-dasharray="4 4"/>`;
       // pred otvorením je čiarkovaná čiara záver posledného obchodného dňa – popis vpravo pri dneškom
-      if (pred) naOsi += `<text x="${S - R - 4}" y="${yv < 34 ? yv + 13 : yv - 5}" text-anchor="end">záver ${cislo(prepocet(vcera))}</text>`;
+      if (!vidnoVcera) { /* bez popisu */ }
+      else if (pred) naOsi += `<text x="${S - R - 4}" y="${yv < 34 ? yv + 13 : yv - 5}" text-anchor="end">záver ${cislo(prepocet(vcera))}</text>`;
       else stojace += `<text x="${L + 4}" y="${yv < 34 ? yv + 13 : yv - 5}">včera ${cislo(prepocet(vcera))}</text>`;
     }
     // vodorovné čiary mriežky s cenami
@@ -2219,6 +2226,8 @@
       let teloBodov = Math.max(knotBodov, Math.round(sirka * hustota));
       if ((teloBodov - knotBodov) % 2) teloBodov--;   // rovnaký presah tela na oboch stranách knôtu
       const knot = knotBodov / hustota, telo = teloBodov / hustota;
+      // sviečky mimo zobrazeného úseku môžu os presahovať – orežeme ich, nech nejdú cez časy pod grafom
+      if (posuvny) svg += `<svg x="0" y="0" width="${S - R}" height="${V - D}">`;
       for (const s of sviec) {
         const xs = Math.min(Math.max(den ? x(s.stred) : x(s.t), L + sirka / 2), S - R - sirka / 2);
         const f = s.c >= s.o ? "rast" : "pokles";
@@ -2229,6 +2238,7 @@
         svg += `<rect x="${xk.toFixed(3)}" y="${yh.toFixed(1)}" width="${knot.toFixed(3)}" height="${Math.max(0, y(s.l) - yh).toFixed(1)}" fill="var(--${f})" shape-rendering="crispEdges"/>`;
         svg += `<rect x="${xt.toFixed(3)}" y="${hore.toFixed(1)}" width="${telo.toFixed(3)}" height="${vyska.toFixed(1)}" fill="var(--${f})" shape-rendering="crispEdges"/>`;
       }
+      if (posuvny) svg += "</svg>";
     } else {
       // plocha pod čiarou a samotná čiara
       const body2 = body.map((b, i) => x(b[0]).toFixed(1) + "," + y(ceny[i]).toFixed(1));
@@ -2238,7 +2248,7 @@
       svg += `<circle cx="${x(tPosledny)}" cy="${y(posledna)}" r="3.5" fill="var(--${farba})"/>`;
     }
     // štítok aktuálnej (poslednej) ceny na osi vo farbe grafu – ako na TradingView
-    svg += `<line x1="${L}" x2="${S - R}" y1="${y(cenaTeraz)}" y2="${y(cenaTeraz)}" stroke="var(--${farba})" stroke-dasharray="1 3" opacity="0.7"/>`;
+    if (y(cenaTeraz) >= (posuvny ? H : 0) && y(cenaTeraz) <= V - D) svg += `<line x1="${L}" x2="${S - R}" y1="${y(cenaTeraz)}" y2="${y(cenaTeraz)}" stroke="var(--${farba})" stroke-dasharray="1 3" opacity="0.7"/>`;
     naOsi += `<rect x="${S - R + 2}" y="${yTeraz - 9}" width="${R - 4}" height="18" rx="3" fill="var(--${farba})"/>`;
     naOsi += `<text x="${S - R + 2 + (R - 4) / 2}" y="${yTeraz + 4}" text-anchor="middle" class="stitok-ceny">${cislo(cenaTeraz)}</text>`;
     // dátumy pod grafom
@@ -2266,6 +2276,8 @@
     }
     const popisyOsi = popisyDni ? popisyDni.map(p => ({ ...p, kotva: "middle" })) : [...casy, koniecOsi];   // 1T: názvy dní
     for (const c of popisyOsi) svg += `<text x="${c.x}" y="${V - 6}" text-anchor="${c.kotva}">${c.text}</text>`;
+    };
+    zostav();
     const popisGrafu = 'role="img" aria-label="Graf ceny"';
     if (!posuvny) {
       miesto.innerHTML = `<svg viewBox="0 0 ${S} ${V}" style="height:${V}px" ${popisGrafu}>${svg}${stojace}${naOsi}</svg>`;
@@ -2277,6 +2289,29 @@
       // na začiatku najnovšie sviečky pri pravom okraji
       const posuv = miesto.firstElementChild;
       posuv.scrollLeft = x(body[body.length - 1][0]) + 16 - posuv.clientWidth;
+      // Os s cenami podľa sviečok, ktoré sú práve vidieť (ako TradingView). Prekresľujeme iba vnútro grafu
+      // a iba keď sa os naozaj zmení – posúvaný prvok ostáva, inak by sa pohyb prsta prerušil.
+      const [grafSvg, vlavoSvg, osSvg] = miesto.querySelectorAll(":scope > .graf-posuv > svg, :scope > .graf-stoji");
+      const prisposobOs = () => {
+        const od = posuv.scrollLeft, po = od + posuv.clientWidth;
+        const vidno = sviec.filter(s => x(s.stred) >= od && x(s.stred) <= po);
+        if (!vidno.length) return;
+        let dole = Math.min(...vidno.map(s => s.l)), hore = Math.max(...vidno.map(s => s.h));
+        const chyba = Math.max(hore * 0.001, 0.04) - (hore - dole);   // najmenší rozsah osi: 0,1 % ceny
+        if (chyba > 0) { dole -= chyba / 2; hore += chyba / 2; }
+        const nova = okruhlaOs(dole, hore, usekyOsi);
+        if (nova.od === osMin && nova.po === osMax) return;
+        nastavOs(nova);
+        zostav();
+        grafSvg.innerHTML = svg; vlavoSvg.innerHTML = stojace; osSvg.innerHTML = naOsi;
+      };
+      let caka = false;
+      posuv.addEventListener("scroll", () => {
+        if (caka) return;
+        caka = true;
+        requestAnimationFrame(() => { caka = false; prisposobOs(); });
+      }, { passive: true });
+      prisposobOs();
     }
 
     const zaklad = vcera !== null ? prepocet(vcera) : prva;
