@@ -501,6 +501,8 @@
   .cisla[hidden] { display: none; }
   .cisla h3 { margin: 0 0 4px; font-size: 0.95rem; color: var(--text); }
   .cisla b { color: var(--text); font-weight: 700; }
+  .cisla b.hore { color: var(--rast); }
+  .cisla b.dole { color: var(--pokles); }
   .cisla p { margin: 4px 0 0; }
   .rok-ciara { position: relative; height: 6px; margin: 8px 6px 5px; border-radius: 3px; background: linear-gradient(90deg, var(--pokles), var(--zlta), var(--rast)); }
   .rok-ciara span { position: absolute; top: 50%; width: 12px; height: 12px; box-sizing: border-box; border-radius: 50%;
@@ -1838,13 +1840,14 @@
   }
   function kresliCisla(skratka, c) {
     const miesto = document.getElementById("cisla"), u = udaje[skratka];
+    const zmenaOd = (x) => `<b class="${smer(x)}">${percento(x)}</b>`;   // plus zelená, mínus červená
     const suma = (x) => { const p = vMene(x, c.mena); return `<b>${cislo(p.cena)} ${p.mena}</b>`; };
     let html = "";
     if (c && u && c.min > 0 && c.max > c.min) {
       const poloha = Math.max(0, Math.min(100, (u.cena - c.min) / (c.max - c.min) * 100));
       html += `<div class="rok-ciara" title="Kde je cena medzi ročným minimom a maximom"><span style="left:${poloha.toFixed(1)}%"></span></div>
         <div class="rok-kraje"><span>Ročné min.<br>${suma(c.min)}</span><span>Ročné max.<br>${suma(c.max)}</span></div>
-        <p>Od maxima: <b>${percento(Math.min(0, (u.cena - c.max) / c.max * 100))}</b> · od minima: <b>${percento(Math.max(0, (u.cena - c.min) / c.min * 100))}</b></p>`;
+        <p>Od maxima: ${zmenaOd(Math.min(0, (u.cena - c.max) / c.max * 100))} · od minima: ${zmenaOd(Math.max(0, (u.cena - c.min) / c.min * 100))}</p>`;
     }
     if (c && c.objem && !skratka.startsWith("^")) {   // pri indexe objem nič nehovorí
       html += `<p>Objem: <b>${kusyText(c.objem)}</b>${c.objemPriemer ? ` · bežne <b>${kusyText(c.objemPriemer)}</b> za deň` : ""}</p>`;
