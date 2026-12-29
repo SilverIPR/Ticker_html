@@ -494,6 +494,15 @@
   .suhrn { display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: 0.85rem; color: var(--tlmene); font-variant-numeric: tabular-nums; }
   .suhrn b { color: var(--text); font-weight: 600; }
   .odkaz { color: var(--akcent); font-size: 0.85rem; }
+  /* najnovšie správy pod grafom */
+  .spravy { border-top: 1px solid var(--okraj); padding-top: 8px; }
+  .spravy[hidden] { display: none; }
+  .spravy h3 { margin: 0 0 2px; font-size: 0.95rem; }
+  .spravy h3 small { font-weight: 400; color: var(--tlmene); }
+  .spravy a { display: block; padding: 8px 0; color: var(--text); text-decoration: none; font-size: 0.9rem; line-height: 1.35; }
+  .spravy a + a { border-top: 1px solid var(--okraj); }
+  .spravy a small { display: block; margin-top: 2px; color: var(--tlmene); font-size: 0.78rem; }
+  @media (hover: hover) { .spravy a:hover { color: var(--akcent); } }
 
   @media (max-width: 600px) {
     /* nižšie horné tri riadky: podlhovasté tlačidlá a políčka (22 px), písmo, ikonky aj šírka tlačidiel ostávajú */
@@ -773,7 +782,8 @@
         (S&amp;P 500, Nasdaq, Dow Jones, DAX, Nikkei …). Zoznam indexov sa upravuje rovnako (pridať hore, × odobrať,
         podržaním presunúť). Indexy nemajú premarket ani afterhours. Synchronizácia prenáša akcie aj indexy.
         Indexy majú <b>vlastnú hranicu upozornení</b> (pozri 🔔 nižšie).</li>
-      <li><b>×</b> odoberie akciu, <b>ťuknutie na kartu</b> otvorí detail.</li>
+      <li><b>×</b> odoberie akciu, <b>ťuknutie na kartu</b> otvorí detail.
+        Pod grafom sú najnovšie správy o akcii (z Yahoo, po anglicky) – ťuknutie na titulok otvorí celý článok.</li>
       <li><b>Zmena poradia:</b> pri zoradení „moje poradie“ <b>podrž prst</b> na karte (asi pol sekundy, mobil krátko zavibruje)
         a bez zdvihnutia ju posuň na nové miesto. Na počítači podrž tlačidlo myši. Pri okraji obrazovky sa stránka posúva sama.</li>
     </ul>
@@ -886,6 +896,7 @@
     </div>
     <div class="velky-graf" id="velky-graf"></div>
     <div class="suhrn" id="suhrn"></div>
+    <section class="spravy" id="spravy" aria-label="Najnovšie správy" hidden></section>
     <a class="odkaz" id="okno-odkaz" target="_blank" rel="noopener">Otvoriť na Yahoo Finance ↗</a>
   </div>
 </dialog>
@@ -1765,6 +1776,40 @@
     const okno = document.getElementById("okno");
     if (!okno.open) okno.showModal();   // pri prekreslení už otvoreného okna iba obnovíme obsah
     zobrazRozsah(rozsah);
+    ukazSpravy(skratka);
+  }
+
+  // ---- Najnovšie správy pod grafom ----
+  // Detail sa prekresľuje každých 10 s, správy však sťahujeme najviac raz za 10 minút
+  const spravyAkcii = {};   // skratka -> { cas, spravy }
+  const SPRAVY_PLATIA_MS = 10 * 60 * 1000;
+  let spravySkratka = null;   // koho správy sú práve v okne
+  function predKolkym(t) {
+    const min = Math.max(0, Math.round((Date.now() / 1000 - t) / 60));
+    if (min < 60) return `pred ${min} min`;
+    if (min < 24 * 60) return `pred ${Math.round(min / 60)} h`;
+    return datum(t);
+  }
+  async function ukazSpravy(skratka) {
+    const miesto = document.getElementById("spravy");
+    if (spravySkratka !== skratka) { spravySkratka = skratka; miesto.hidden = true; miesto.innerHTML = ""; }   // iná akcia
+    const ulozene = spravyAkcii[skratka];
+    if (!ulozene || Date.now() - ulozene.cas > SPRAVY_PLATIA_MS) {
+      const zaznam = spravyAkcii[skratka] = { cas: Date.now(), spravy: ulozene ? ulozene.spravy : [] };
+      try {
+        const v = await ziskaj("spravy=" + encodeURIComponent(skratka));
+        // starší Worker správy nepozná (pošle prázdny zoznam) – časť potom ostane skrytá
+        if (Array.isArray(v.spravy)) zaznam.spravy = v.spravy;
+      } catch (e) {
+        zaznam.cas = Date.now() - SPRAVY_PLATIA_MS + 60 * 1000;   // bez spojenia: znova o minútu
+      }
+      if (otvorena !== skratka) return;   // medzitým zavreté alebo iná akcia
+    } else if (!miesto.hidden) return;    // už zobrazené
+    const spravy = spravyAkcii[skratka].spravy.filter(s => /^https:\/\//.test(s.odkaz));
+    miesto.hidden = !spravy.length;
+    miesto.innerHTML = `<h3>Najnovšie správy <small>(po anglicky)</small></h3>` + spravy.map(s =>
+      `<a href="${bezpecne(s.odkaz)}" target="_blank" rel="noopener noreferrer">${bezpecne(s.titulok)}
+        <small>${bezpecne(s.zdroj)} · ${predKolkym(s.cas)}</small></a>`).join("");
   }
 
   const sviecky = () => nastavenia.graf === "sviecky";
@@ -2116,7 +2161,7 @@
   // Ťuknutie kamkoľvek (do okna aj mimo neho) okno zavrie –
   // okrem tlačidiel obdobia a odkazu na Yahoo
   document.getElementById("okno").addEventListener("click", (e) => {
-    if (e.target.closest("#rozsahy button, #minuty button, a")) return;
+    if (e.target.closest("#rozsahy button, #minuty button, a, .spravy")) return;
     document.getElementById("okno").close();
   });
   // Po zavretí okna chvíľu ignorujeme ťuknutia na stránku pod ním – Chrome v mobile

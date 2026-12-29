@@ -4,6 +4,7 @@ Robí to isté ako Cloudflare Worker (hosting/cloudflare-worker.js):
     yahoo.php?s=KO,MCD        ceny dnes vrátane premarketu a afterhours
     yahoo.php?graf=KO&r=1mo   graf so sviečkami (r = 1d, 5d, 1mo, 6mo, 1y, 5y, 10y, max)
     yahoo.php?hladaj=coca     vyhľadanie firmy podľa názvu
+    yahoo.php?spravy=KO       najnovšie správy o akcii
     yahoo.php?trh=aktivne     prehľad trhu (aktivne, rast, pokles)
 
 Spustenie:  python server.py   potom otvor  http://localhost:8000/
@@ -150,6 +151,26 @@ def hladaj(text):
             if q.get("symbol") and q.get("quoteType") in TYPY][:6]
 
 
+def spravy_akcie(skratka):
+    """Najviac 4 titulky, najnovší prvý (rovnaký výber ako v Cloudflare Workeri)."""
+    adresa = ("https://query1.finance.yahoo.com/v1/finance/search?q="
+              + urllib.parse.quote(skratka) + "&quotesCount=0&newsCount=20&listsCount=0")
+    poziadavka = urllib.request.Request(adresa, headers={"User-Agent": "Mozilla/5.0"})
+    with urllib.request.urlopen(poziadavka, timeout=10) as odpoved:
+        data = json.load(odpoved)
+    videne, uzke, siroke = set(), [], []
+    for n in data.get("news", []):
+        titulok, firmy = n.get("title") or "", n.get("relatedTickers") or []
+        if (not titulok or not (n.get("link") or "").startswith("https://")
+                or skratka not in firmy or titulok.lower() in videne):
+            continue
+        videne.add(titulok.lower())
+        (uzke if len(firmy) <= 6 else siroke).append(
+            {"titulok": titulok, "zdroj": n.get("publisher") or "", "odkaz": n["link"],
+             "cas": n.get("providerPublishTime") or 0})
+    return {"spravy": sorted((uzke + siroke)[:4], key=lambda s: -s["cas"])}
+
+
 PREHLADY = {"aktivne": "most_actives", "rast": "day_gainers", "pokles": "day_losers"}
 
 
@@ -218,6 +239,11 @@ def odpovedz(parametre):
     text = parametre.get("hladaj", [""])[0].strip()[:50]
     if text:
         return s_pamatou("hladaj|" + text.lower(), 3600, lambda: hladaj(text), "")
+    spravy = parametre.get("spravy", [""])[0].upper()
+    if spravy:
+        if not SKRATKA.fullmatch(spravy):
+            return {"chyba": "zlá požiadavka"}
+        return s_pamatou("spravy|" + spravy, 600, lambda: spravy_akcie(spravy), spravy)
     graf = parametre.get("graf", [""])[0].upper()
     if graf:
         rozsah = parametre.get("r", ["1mo"])[0]

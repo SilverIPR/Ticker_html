@@ -3,6 +3,7 @@
 //   ?s=KO,MCD,TSLA        ceny dnes vrátane premarketu a afterhours
 //   ?graf=KO&r=1mo        graf so sviečkami (r = 1d, 5d, 1mo, 6mo, 1y, 5y, 10y, max)
 //   ?hladaj=coca cola     vyhľadanie firmy podľa názvu
+//   ?spravy=KO             najnovšie správy o akcii (titulky z Yahoo, po anglicky)
 //   ?trh=aktivne          prehľad trhu (aktivne, rast, pokles) – 100 akcií s cenami
 //   ?sync=KOD             zoznam akcií (a indexov) uložený pod kódom (GET prečíta, POST uloží)
 //   ?push=…               push oznámenia (kluc, registruj, zrus, spravy)
@@ -148,6 +149,32 @@ async function hladaj(text) {
       burza: q.exchDisp || q.exchange || "",
       typ: TYPY[q.quoteType],
     }));
+}
+
+// Najnovšie správy o akcii alebo indexe (najviac 4 titulky, najnovšia prvá)
+async function spravyAkcie(skratka) {
+  const adresa = "https://query1.finance.yahoo.com/v1/finance/search?q=" + encodeURIComponent(skratka) +
+    "&quotesCount=0&newsCount=20&listsCount=0";
+  const odpoved = await fetch(adresa, {
+    headers: { "User-Agent": "Mozilla/5.0" },
+    cf: { cacheTtl: 600, cacheEverything: true },
+  });
+  if (!odpoved.ok) throw new Error("Yahoo odpovedal " + odpoved.status);
+  const videne = new Set();
+  const vsetky = ((await odpoved.json()).news || []).filter(n => {
+    // iba správy, ktoré Yahoo priradil k tejto skratke; rovnaký titulok od viacerých zdrojov len raz
+    const titulok = String(n.title || "").toLowerCase();
+    if (!titulok || !/^https:\/\//.test(n.link || "") || !(n.relatedTickers || []).includes(skratka)) return false;
+    if (videne.has(titulok)) return false;
+    videne.add(titulok);
+    return true;
+  });
+  // prednosť majú články o pár firmách pred prehľadmi typu „všetkých 30 akcií Dow Jones“
+  const uzke = vsetky.filter(n => n.relatedTickers.length <= 6);
+  const siroke = vsetky.filter(n => n.relatedTickers.length > 6);
+  return { spravy: [...uzke, ...siroke].slice(0, 4)
+    .map(n => ({ titulok: n.title, zdroj: n.publisher || "", odkaz: n.link, cas: n.providerPublishTime || 0 }))
+    .sort((a, b) => b.cas - a.cas) };
 }
 
 // Prehľad trhu – hotové zoznamy Yahoo (najaktívnejšie, najviac rastú, najviac klesajú)
@@ -440,6 +467,11 @@ async function odpovedz(adresa, request, env) {
   }
   const text = (adresa.searchParams.get("hladaj") || "").trim().slice(0, 50);
   if (text) return hladaj(text).catch(e => ({ chyba: String(e.message || e) }));
+  const spravy = (adresa.searchParams.get("spravy") || "").toUpperCase();
+  if (spravy) {
+    if (!SKRATKA.test(spravy)) return { chyba: "zlá požiadavka" };
+    return spravyAkcie(spravy).catch(e => ({ chyba: String(e.message || e) }));
+  }
   const graf = (adresa.searchParams.get("graf") || "").toUpperCase();
   if (graf) {
     const rozsah = adresa.searchParams.get("r") || "1mo";
