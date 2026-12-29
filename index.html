@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <!-- Bezpečnosť: skripty, obrázky a štýly iba z tejto stránky, údaje iba z Workera (alebo lokálneho servera).
      Ak by sa do stránky dostal cudzí kód, nestiahne ďalší skript ani nepošle údaje inam. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://ticker.krasnan-ipr.workers.dev; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://ticker.krasnan-ipr.workers.dev https://translate.googleapis.com/translate_a/single; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#ffffff">
 <link rel="icon" href="ikona.svg" type="image/svg+xml">
@@ -499,10 +499,13 @@
   .spravy[hidden] { display: none; }
   .spravy h3 { margin: 0 0 2px; font-size: 0.95rem; }
   .spravy h3 small { font-weight: 400; color: var(--tlmene); }
-  .spravy a { display: block; padding: 8px 0; color: var(--text); text-decoration: none; font-size: 0.9rem; line-height: 1.35; }
-  .spravy a + a { border-top: 1px solid var(--okraj); }
-  .spravy a small { display: block; margin-top: 2px; color: var(--tlmene); font-size: 0.78rem; }
-  @media (hover: hover) { .spravy a:hover { color: var(--akcent); } }
+  .sprava-clanok { font-size: 0.9rem; line-height: 1.35; }
+  .sprava-clanok + .sprava-clanok { border-top: 1px solid var(--okraj); }
+  .sprava-clanok > a { display: block; padding: 8px 0 2px; color: var(--text); text-decoration: none; }
+  .sprava-clanok small { display: flex; justify-content: space-between; align-items: center; gap: 12px; color: var(--tlmene); font-size: 0.78rem; }
+  .sprava-clanok small a { color: var(--akcent); padding: 5px 0 8px 16px; }   /* väčšia plocha na ťuknutie */
+  .sprava-clanok small span { padding: 5px 0 8px; }
+  @media (hover: hover) { .sprava-clanok > a:hover { color: var(--akcent); } }
 
   @media (max-width: 600px) {
     /* nižšie horné tri riadky: podlhovasté tlačidlá a políčka (22 px), písmo, ikonky aj šírka tlačidiel ostávajú */
@@ -783,7 +786,8 @@
         podržaním presunúť). Indexy nemajú premarket ani afterhours. Synchronizácia prenáša akcie aj indexy.
         Indexy majú <b>vlastnú hranicu upozornení</b> (pozri 🔔 nižšie).</li>
       <li><b>×</b> odoberie akciu, <b>ťuknutie na kartu</b> otvorí detail.
-        Pod grafom sú najnovšie správy o akcii (z Yahoo, po anglicky) – ťuknutie na titulok otvorí celý článok.</li>
+        Pod grafom sú najnovšie správy o akcii z Yahoo, automaticky preložené Google prekladačom (preklad môže byť nepresný) –
+        ťuknutie na titulok otvorí preložený článok, <b>originál</b> anglický.</li>
       <li><b>Zmena poradia:</b> pri zoradení „moje poradie“ <b>podrž prst</b> na karte (asi pol sekundy, mobil krátko zavibruje)
         a bez zdvihnutia ju posuň na nové miesto. Na počítači podrž tlačidlo myši. Pri okraji obrazovky sa stránka posúva sama.</li>
     </ul>
@@ -1790,6 +1794,20 @@
     if (min < 24 * 60) return `pred ${Math.round(min / 60)} h`;
     return datum(t);
   }
+  // Preklad titulkov do slovenčiny – neoficiálna cesta Google prekladača (bez kľúča). Posielajú sa iba
+  // titulky. Keď preklad nepríde do 4 s alebo nesedí počet riadkov, ostanú anglické titulky.
+  async function prelozTitulky(spravy) {
+    if (!spravy.length) return;
+    try {
+      const text = spravy.map(s => s.titulok.replace(/\s+/g, " ")).join("\n");
+      const odpoved = await fetch("https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=sk&dt=t&q=" +
+        encodeURIComponent(text), { signal: AbortSignal.timeout(4000), referrerPolicy: "no-referrer", credentials: "omit" });
+      if (!odpoved.ok) return;
+      const riadky = (await odpoved.json())[0].map(c => c[0] || "").join("").split("\n").map(t => t.trim());
+      if (riadky.length === spravy.length && riadky.every(Boolean)) spravy.forEach((s, i) => { s.sk = riadky[i]; });
+    } catch (e) { /* bez prekladu */ }
+  }
+  const prelozenyClanok = (odkaz) => "https://translate.google.com/translate?sl=en&tl=sk&hl=sk&u=" + encodeURIComponent(odkaz);
   async function ukazSpravy(skratka) {
     const miesto = document.getElementById("spravy");
     if (spravySkratka !== skratka) { spravySkratka = skratka; miesto.hidden = true; miesto.innerHTML = ""; }   // iná akcia
@@ -1799,7 +1817,10 @@
       try {
         const v = await ziskaj("spravy=" + encodeURIComponent(skratka));
         // starší Worker správy nepozná (pošle prázdny zoznam) – časť potom ostane skrytá
-        if (Array.isArray(v.spravy)) zaznam.spravy = v.spravy;
+        if (Array.isArray(v.spravy)) {
+          await prelozTitulky(v.spravy);
+          zaznam.spravy = v.spravy;
+        }
       } catch (e) {
         zaznam.cas = Date.now() - SPRAVY_PLATIA_MS + 60 * 1000;   // bez spojenia: znova o minútu
       }
@@ -1807,9 +1828,11 @@
     } else if (!miesto.hidden) return;    // už zobrazené
     const spravy = spravyAkcii[skratka].spravy.filter(s => /^https:\/\//.test(s.odkaz));
     miesto.hidden = !spravy.length;
-    miesto.innerHTML = `<h3>Najnovšie správy <small>(po anglicky)</small></h3>` + spravy.map(s =>
-      `<a href="${bezpecne(s.odkaz)}" target="_blank" rel="noopener noreferrer">${bezpecne(s.titulok)}
-        <small>${bezpecne(s.zdroj)} · ${predKolkym(s.cas)}</small></a>`).join("");
+    // titulok otvorí článok preložený do slovenčiny, „originál“ anglický; bez prekladu iba anglický
+    const odkazNa = (adresa, text) => `<a href="${bezpecne(adresa)}" target="_blank" rel="noopener noreferrer">${bezpecne(text)}</a>`;
+    miesto.innerHTML = `<h3>Najnovšie správy <small>(${spravy.some(s => s.sk) ? "preklad Google" : "po anglicky"})</small></h3>` +
+      spravy.map(s => `<div class="sprava-clanok">${s.sk ? odkazNa(prelozenyClanok(s.odkaz), s.sk) : odkazNa(s.odkaz, s.titulok)}
+        <small><span>${bezpecne(s.zdroj)} · ${predKolkym(s.cas)}</span>${s.sk ? odkazNa(s.odkaz, "originál") : ""}</small></div>`).join("");
   }
 
   const sviecky = () => nastavenia.graf === "sviecky";
