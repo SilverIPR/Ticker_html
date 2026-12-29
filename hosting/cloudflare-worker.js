@@ -266,7 +266,7 @@ async function pushPoziadavka(request, env, akcia, adresa) {
   }
   if (akcia === "registruj") {
     const skratky = (x, max) => Array.isArray(x) ? x.filter(s => typeof s === "string" && SKRATKA.test(s)).slice(0, max) : [];
-    const zoznam = skratky(data.zoznam, 30);
+    const zoznam = skratky(data.zoznam, 100);   // ako synchronizácia; kontrola sa pri veľa skratkách strieda (nižšie)
     const indexy = skratky(data.indexy, 15).filter(s => !BEZ_UPOZORNENI.includes(s));
     const prah = Number(data.prah ?? 0), prahIndexy = Number(data.prahIndexy ?? 0);   // staršia aplikácia indexy neposiela
     if (!HRANICE.includes(prah) || !HRANICE_INDEXY.includes(prahIndexy) || !(prah > 0 || prahIndexy > 0))
@@ -397,8 +397,13 @@ async function kontrolaUpozorneni(env) {
   if (ny.getDay() === 0 || ny.getDay() === 6 || ny.getHours() < 4 || ny.getHours() >= 20) return;
   const odbery = await nacitajOdbery(env);
   if (!odbery.length) return;
-  const skratky = [...new Set(odbery.flatMap(o => [
-    ...(o.prah > 0 ? o.zoznam : []), ...(o.prahIndexy > 0 ? o.indexy || [] : [])]))].slice(0, 40);   // bezplatný Worker má limit 50 požiadaviek naraz (aj push)
+  // Bezplatný Worker má limit 50 požiadaviek naraz (aj push), preto najviac 40 skratiek za minútu.
+  // Pri viac skratkách sa dávky po 40 striedajú – každá skratka sa skontroluje raz za pár minút.
+  const vsetky = [...new Set(odbery.flatMap(o => [
+    ...(o.prah > 0 ? o.zoznam : []), ...(o.prahIndexy > 0 ? o.indexy || [] : [])]))];
+  const pocetDavok = Math.ceil(vsetky.length / 40);
+  const davka = Math.floor(Date.now() / 60000) % pocetDavok;
+  const skratky = vsetky.slice(davka * 40, davka * 40 + 40);
   const data = {};
   await Promise.all(skratky.map(async s => { data[s] = await zmenaAkcie(s).catch(() => null); }));
 

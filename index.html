@@ -1702,7 +1702,7 @@
       if (!k || !k.zapnute) throw new Error("push na Workeri nie je zapnutý");
       if (odber && pushStav.kluc && pushStav.kluc !== k.kluc) { await odber.unsubscribe(); odber = null; }   // nový kľúč
       if (!odber) odber = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: zB64u(k.kluc) });
-      const data = { odber: odber.toJSON(), zoznam: zoznam.slice(0, 30), prah: prahAkcii(),
+      const data = { odber: odber.toJSON(), zoznam: zoznam.slice(0, 100), prah: prahAkcii(),
                      indexy: indexyNaUpozornenia().slice(0, 15), prahIndexy: prahIndexov() };
       // posielame iba pri zmene (a raz za deň pre istotu) – šetríme zápisy v úložisku
       const otlacok = JSON.stringify(data) + new Date().toISOString().slice(0, 10);
