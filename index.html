@@ -486,8 +486,9 @@
   .minuty[hidden] { display: none; }
   .ceny-riadok { display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; }
   .ceny-riadok .ceny { min-width: 0; }
-  .typ-grafu { flex: none; width: 44px; height: 32px; padding: 0; display: grid; place-items: center; background: var(--jemne); color: var(--text); }
-  .typ-grafu[aria-pressed="true"] { background: var(--akcent); color: white; }
+  .typ-grafu { flex: none; display: flex; gap: 4px; }
+  .typ-grafu button { width: 34px; height: 32px; padding: 0; display: grid; place-items: center; background: var(--jemne); color: var(--text); }
+  .typ-grafu button[aria-pressed="true"] { background: var(--akcent); color: white; }   /* zapnutý typ */
   .velky-graf { position: relative; }
   .velky-graf svg { width: 100%; display: block; overflow: visible; }
   .velky-graf text.pasmo { fill: var(--mimo); font-size: 10px; font-weight: 600; letter-spacing: 0.05em; }
@@ -828,7 +829,7 @@
       <tr><td><b>Max</b></td><td>celá dostupná história, bod za každý mesiac</td></tr>
     </table>
     <ul>
-      <li><b>Tlačidlo so sviečkami</b> (vpravo vedľa cien) prepína čiaru a <b>sviečkový graf</b>: telo sviečky = od otváracej po záverečnú cenu
+      <li><b>Dve tlačidlá vpravo vedľa cien</b> prepínajú (modré je zapnuté) čiaru a <b>sviečkový graf</b>: telo sviečky = od otváracej po záverečnú cenu
         úseku, knôty = najvyššia a najnižšia cena. Zelená = cena v úseku stúpla, červená = klesla.
         Ak by boli sviečky príliš úzke, stránka niekoľko susedných zlúči do jednej.</li>
       <li>Pod grafom je <b>zmena za obdobie</b>, najnižšia a najvyššia cena. Odkaz vedie na stránku akcie na Yahoo Finance.</li>
@@ -903,12 +904,17 @@
     <div class="hlavicka"><span class="symbol" id="okno-nadpis"></span><span class="nazov" id="okno-nazov"></span></div>
     <div class="ceny-riadok">
       <div class="ceny" id="okno-cena"></div>
-      <button type="button" id="typ-grafu" class="typ-grafu" title="Sviečkový graf" aria-label="Sviečkový graf" aria-pressed="false">
-        <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="currentColor" stroke="currentColor">
+      <span class="typ-grafu" id="typ-grafu" role="group" aria-label="Typ grafu">
+        <button type="button" data-typ="ciara" title="Čiarový graf" aria-label="Čiarový graf" aria-pressed="true">
+          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 12 L5.5 7 L9 9.5 L14.5 3"/></svg>
+        </button>
+        <button type="button" data-typ="sviecky" title="Sviečkový graf" aria-label="Sviečkový graf" aria-pressed="false">
+          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="currentColor" stroke="currentColor">
           <line x1="4.5" y1="1.5" x2="4.5" y2="14.5" stroke-width="1.2"/><rect x="2.5" y="4" width="4" height="7" rx="0.5"/>
           <line x1="11.5" y1="2.5" x2="11.5" y2="13.5" stroke-width="1.2"/><rect x="9.5" y="6" width="4" height="5" rx="0.5" fill="none" stroke-width="1.2"/>
         </svg>
-      </button>
+        </button>
+      </span>
     </div>
     <div class="rozsahy" id="rozsahy" role="group" aria-label="Obdobie grafu">
       <button type="button" data-r="1d" title="Deň" aria-label="Deň">1D</button>
@@ -1929,7 +1935,9 @@
     for (const b of document.querySelectorAll("#minuty button")) {
       b.setAttribute("aria-pressed", Number(b.dataset.m) === minutyDna());
     }
-    document.getElementById("typ-grafu").setAttribute("aria-pressed", sviecky());
+    for (const b of document.querySelectorAll("#typ-grafu button")) {
+      b.setAttribute("aria-pressed", (b.dataset.typ === "sviecky") === sviecky());
+    }
     const miesto = document.getElementById("velky-graf");
     const suhrn = document.getElementById("suhrn");
     const skratka = otvorena;
@@ -2246,8 +2254,10 @@
     if (!b) return;
     zobrazRozsah(b.dataset.r);
   });
-  document.getElementById("typ-grafu").addEventListener("click", () => {   // prepínač čiara / sviečky (pamätá si ho)
-    nastavenia.graf = sviecky() ? "ciara" : "sviecky";
+  document.getElementById("typ-grafu").addEventListener("click", (e) => {   // prepínač čiara / sviečky (pamätá si ho)
+    const b = e.target.closest("button[data-typ]");
+    if (!b || (b.dataset.typ === "sviecky") === sviecky()) return;   // už zapnuté
+    nastavenia.graf = b.dataset.typ;
     uloz("ticker-nastavenia", nastavenia);
     zobrazRozsah(aktualnyRozsah);
   });
