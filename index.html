@@ -480,11 +480,14 @@
     font-size: 0.9rem;
   }
   .rozsahy button[aria-pressed="true"] { background: var(--akcent); color: white; }
-  /* prepínač čiara / sviečky – na konci riadku, oddelený */
+  /* prepínač čiara / sviečky – vpravo vedľa cien */
   /* interval pri 1D – menšie tlačidlá, iba pri zobrazení dňa */
   .minuty button { padding: 3px 8px; font-size: 0.8rem; }
   .minuty[hidden] { display: none; }
-  .rozsahy .typ-grafu { flex: 0 0 auto; margin-left: 6px; padding: 6px 10px; display: grid; place-items: center; }
+  .ceny-riadok { display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; }
+  .ceny-riadok .ceny { min-width: 0; }
+  .typ-grafu { flex: none; width: 44px; height: 32px; padding: 0; display: grid; place-items: center; background: var(--jemne); color: var(--text); }
+  .typ-grafu[aria-pressed="true"] { background: var(--akcent); color: white; }
   .velky-graf { position: relative; }
   .velky-graf svg { width: 100%; display: block; overflow: visible; }
   .velky-graf text.pasmo { fill: var(--mimo); font-size: 10px; font-weight: 600; letter-spacing: 0.05em; }
@@ -589,7 +592,6 @@
     /* 8 období + prepínač sviečok sa musí zmestiť aj na úzky mobil */
     .rozsahy { gap: 4px; }
     .rozsahy button { padding: 6px 2px; font-size: 0.85rem; }
-    .rozsahy .typ-grafu { margin-left: 4px; padding: 6px 8px; }
     .minuty button { padding: 3px 2px; font-size: 0.8rem; }
     /* pod otvoreným oknom sa hlavná obrazovka nesmie posúvať ani presvitať (potiahnutie za okraj, skrytie lišty prehliadača) */
     html:has(dialog[open]) { overflow: hidden; overscroll-behavior: none; }
@@ -826,7 +828,7 @@
       <tr><td><b>Max</b></td><td>celá dostupná história, bod za každý mesiac</td></tr>
     </table>
     <ul>
-      <li><b>Tlačidlo so sviečkami</b> prepína čiaru a <b>sviečkový graf</b>: telo sviečky = od otváracej po záverečnú cenu
+      <li><b>Tlačidlo so sviečkami</b> (vpravo vedľa cien) prepína čiaru a <b>sviečkový graf</b>: telo sviečky = od otváracej po záverečnú cenu
         úseku, knôty = najvyššia a najnižšia cena. Zelená = cena v úseku stúpla, červená = klesla.
         Ak by boli sviečky príliš úzke, stránka niekoľko susedných zlúči do jednej.</li>
       <li>Pod grafom je <b>zmena za obdobie</b>, najnižšia a najvyššia cena. Odkaz vedie na stránku akcie na Yahoo Finance.</li>
@@ -899,7 +901,15 @@
   <div class="detail">
     <button type="button" class="odober zavriet" id="zavriet" aria-label="Zavrieť">×</button>
     <div class="hlavicka"><span class="symbol" id="okno-nadpis"></span><span class="nazov" id="okno-nazov"></span></div>
-    <div class="ceny" id="okno-cena"></div>
+    <div class="ceny-riadok">
+      <div class="ceny" id="okno-cena"></div>
+      <button type="button" id="typ-grafu" class="typ-grafu" title="Sviečkový graf" aria-label="Sviečkový graf" aria-pressed="false">
+        <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="currentColor" stroke="currentColor">
+          <line x1="4.5" y1="1.5" x2="4.5" y2="14.5" stroke-width="1.2"/><rect x="2.5" y="4" width="4" height="7" rx="0.5"/>
+          <line x1="11.5" y1="2.5" x2="11.5" y2="13.5" stroke-width="1.2"/><rect x="9.5" y="6" width="4" height="5" rx="0.5" fill="none" stroke-width="1.2"/>
+        </svg>
+      </button>
+    </div>
     <div class="rozsahy" id="rozsahy" role="group" aria-label="Obdobie grafu">
       <button type="button" data-r="1d" title="Deň" aria-label="Deň">1D</button>
       <button type="button" data-r="5d" title="Týždeň" aria-label="Týždeň">1T</button>
@@ -910,12 +920,6 @@
       <button type="button" data-r="5y" title="5 rokov" aria-label="5 rokov">5R</button>
       <button type="button" data-r="10y" title="10 rokov" aria-label="10 rokov">10R</button>
       <button type="button" data-r="max" title="Celá história" aria-label="Celá história">Max</button>
-      <button type="button" id="typ-grafu" class="typ-grafu" title="Sviečkový graf" aria-label="Sviečkový graf" aria-pressed="false">
-        <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="currentColor" stroke="currentColor">
-          <line x1="4.5" y1="1.5" x2="4.5" y2="14.5" stroke-width="1.2"/><rect x="2.5" y="4" width="4" height="7" rx="0.5"/>
-          <line x1="11.5" y1="2.5" x2="11.5" y2="13.5" stroke-width="1.2"/><rect x="9.5" y="6" width="4" height="5" rx="0.5" fill="none" stroke-width="1.2"/>
-        </svg>
-      </button>
     </div>
     <div class="rozsahy minuty" id="minuty" role="group" aria-label="Interval grafu dňa">
       <button type="button" data-m="1" title="1 minúta" aria-label="1 minúta">1m</button>
@@ -2240,13 +2244,12 @@
   document.getElementById("rozsahy").addEventListener("click", (e) => {
     const b = e.target.closest("button");
     if (!b) return;
-    if (b.id === "typ-grafu") {   // prepínač čiara / sviečky (pamätá si ho)
-      nastavenia.graf = sviecky() ? "ciara" : "sviecky";
-      uloz("ticker-nastavenia", nastavenia);
-      zobrazRozsah(aktualnyRozsah);
-      return;
-    }
     zobrazRozsah(b.dataset.r);
+  });
+  document.getElementById("typ-grafu").addEventListener("click", () => {   // prepínač čiara / sviečky (pamätá si ho)
+    nastavenia.graf = sviecky() ? "ciara" : "sviecky";
+    uloz("ticker-nastavenia", nastavenia);
+    zobrazRozsah(aktualnyRozsah);
   });
   document.getElementById("minuty").addEventListener("click", (e) => {
     const b = e.target.closest("button[data-m]");
@@ -2261,7 +2264,7 @@
   // Ťuknutie kamkoľvek (do okna aj mimo neho) okno zavrie –
   // okrem tlačidiel obdobia a odkazu na Yahoo
   document.getElementById("okno").addEventListener("click", (e) => {
-    if (e.target.closest("#rozsahy button, #minuty button, a, .spravy")) return;
+    if (e.target.closest("#rozsahy button, #minuty button, #typ-grafu, a, .spravy")) return;
     document.getElementById("okno").close();
   });
   // Po zavretí okna chvíľu ignorujeme ťuknutia na stránku pod ním – Chrome v mobile
