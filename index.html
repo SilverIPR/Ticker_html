@@ -1234,7 +1234,8 @@
 
   // ---- Stav burzy ----
   function ukazStavTrhu() {
-    const prvy = Object.values(udaje).find(u => !u.chyba);
+    // podľa prvej položky zobrazeného zoznamu (akcie či indexy) – v udaje sú oba zoznamy naraz
+    const prvy = viditelny().map(s => udaje[s]).find(u => u && !u.chyba);
     const trh = document.getElementById("trh");
     if (!prvy) return;
     const teraz = Date.now() / 1000;
