@@ -866,6 +866,7 @@
       <button type="button" data-r="5d" title="Týždeň" aria-label="Týždeň">1T</button>
       <button type="button" data-r="1mo" title="Mesiac" aria-label="Mesiac">1M</button>
       <button type="button" data-r="6mo" title="6 mesiacov" aria-label="6 mesiacov">6M</button>
+      <button type="button" data-r="ytd" title="Od začiatku roka" aria-label="Od začiatku roka">YTD</button>
       <button type="button" data-r="1y" title="Rok" aria-label="Rok">1R</button>
       <button type="button" data-r="5y" title="5 rokov" aria-label="5 rokov">5R</button>
       <button type="button" data-r="10y" title="10 rokov" aria-label="10 rokov">10R</button>
@@ -1781,10 +1782,24 @@
     miesto.innerHTML = `<div class="nacitavam" style="height:${vyskaGrafu()}px">Načítavam graf …</div>`;
     suhrn.innerHTML = "";
     try {
-      const g = await ziskaj("graf=" + encodeURIComponent(skratka) + "&r=" + rozsah);
+      // YTD: Worker ho nepozná – vezmeme rok (v prvom týždni roka týždeň, aby bolo dosť bodov)
+      // a necháme iba tohtoročné body; základ zmeny je posledný záver minulého roka
+      const zaciatokRoka = new Date(new Date().getFullYear(), 0, 1).getTime() / 1000;
+      const tyzdenRoka = Date.now() / 1000 - zaciatokRoka < 8 * 86400;
+      const zdroj = rozsah !== "ytd" ? rozsah : tyzdenRoka ? "5d" : "1y";
+      const g = await ziskaj("graf=" + encodeURIComponent(skratka) + "&r=" + zdroj);
       if (otvorena !== skratka || aktualnyRozsah !== rozsah) return;   // medzitým prepol inam
       if (g.chyba || !g.body || g.body.length < 2) throw new Error(g.chyba);
-      if (rozsah === "1d") nakresliVelkyGraf(g.body, g.mena, "1d", u.vcera, u, g.predosly || u.predosly);
+      if (rozsah === "ytd") {
+        const od = g.body.findIndex(b => b[0] >= zaciatokRoka);
+        const body = od < 0 ? [] : g.body.slice(od);
+        if (body.length < 2) {
+          miesto.innerHTML = `<div class="nacitavam" style="height:${vyskaGrafu()}px">Tento rok sa s akciou ešte neobchodovalo.</div>`;
+          return;
+        }
+        nakresliVelkyGraf(body, g.mena, tyzdenRoka ? "5d" : "ytd", od > 0 ? g.body[od - 1][1] : null);
+      }
+      else if (rozsah === "1d") nakresliVelkyGraf(g.body, g.mena, "1d", u.vcera, u, g.predosly || u.predosly);
       else nakresliVelkyGraf(g.body, g.mena, rozsah, null);
     } catch (e) {
       if (otvorena !== skratka || aktualnyRozsah !== rozsah) return;
@@ -1972,7 +1987,7 @@
       if (Math.abs(y(c) - yTeraz) > 13) svg += `<text x="${S - R + 6}" y="${y(c) + 4}">${cisloOsi(c)}</text>`;   // pod štítkom nie
     }
     // 1T – Max: jemné deliace čiary medzi úsekmi a pod grafom ich názvy –
-    // 1T dni („št 3. 12.“), 1M týždne („10. 11.“), 6M a 1R mesiace („nov.“, v januári rok),
+    // 1T dni („št 3. 12.“), 1M týždne („10. 11.“), 6M, YTD a 1R mesiace („nov.“, v januári rok),
     // 5R a 10R roky, Max desaťročia
     let popisyDni = null;
     if (!den) {
@@ -1986,7 +2001,7 @@
                  text: (t) => dt(t).getMonth() === 0 ? String(dt(t).getFullYear()) : dt(t).toLocaleDateString("sk-SK", { month: "short" }) },
         "5y": { kluc: (t) => dt(t).getFullYear(), text: (t) => String(dt(t).getFullYear()) },
         "max": { kluc: (t) => Math.floor(dt(t).getFullYear() / 10), text: (t) => String(Math.floor(dt(t).getFullYear() / 10) * 10) },
-      }[{ "1y": "6mo", "10y": "5y" }[rozsah] || rozsah];
+      }[{ "ytd": "6mo", "1y": "6mo", "10y": "5y" }[rozsah] || rozsah];
       if (druh) {
         const casyBodov = sviec ? sviec.map(s => s.t) : body.map(b => b[0]);
         const useky = [];   // [prvý index, posledný index] každého úseku
