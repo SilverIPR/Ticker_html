@@ -2085,7 +2085,7 @@
     let S = sirkaOkna;
     if (sv && den && minutyDna() <= 2) {
       const sviecok = osDna(pred, dnesOd, t1, 0, 1).sekund / 60 / minutyDna();
-      S = Math.max(sirkaOkna, Math.ceil(L + sviecok * 5 + R));   // aspoň 5 px na sviečku
+      S = Math.max(sirkaOkna, Math.ceil(L + sviecok * 3 + R));   // aspoň 3 px na sviečku
     }
     const posuvny = S > sirkaOkna;
     let naOsi = "", stojace = "";   // časti, ktoré sa neposúvajú: cenová os vpravo, popis vľavo
@@ -2258,8 +2258,8 @@
       if (pred) pridajCas(dnesOd, cas(dnesOd));
       if (den.otvorenie > dnesOd) pridajCas(den.otvorenie, cas(den.otvorenie));
       if (den.zatvorenie < t1) pridajCas(den.zatvorenie, cas(den.zatvorenie));
-      if (posuvny) {   // pri posúvaní čas každých 15 (1m) alebo 30 minút (2m), nech je vždy nejaký na displeji
-        const krok = minutyDna() * 15 * 60;
+      if (posuvny) {   // pri posúvaní čas každých 30 (1m) alebo 60 minút (2m), nech je vždy nejaký na displeji
+        const krok = minutyDna() * 30 * 60;
         for (const [od, po] of [...(pred ? [[t0, os.pDo]] : []), [dnesOd, t1]]) {
           for (let t = Math.ceil(od / krok) * krok; t < po; t += krok) pridajCas(t, cas(t));
         }
