@@ -496,6 +496,19 @@
   .suhrn b.hore { color: var(--rast); }      /* zmena za obdobie: plus zelená, mínus červená */
   .suhrn b.dole { color: var(--pokles); }
   .odkaz { color: var(--akcent); font-size: 0.85rem; }
+  /* čísla o akcii pod grafom */
+  .cisla { border-top: 1px solid var(--okraj); padding-top: 8px; font-size: 0.85rem; color: var(--tlmene); font-variant-numeric: tabular-nums; }
+  .cisla[hidden] { display: none; }
+  .cisla h3 { margin: 0 0 4px; font-size: 0.95rem; color: var(--text); }
+  .cisla b { color: var(--text); font-weight: 700; }
+  .cisla p { margin: 4px 0 0; }
+  .rok-ciara { position: relative; height: 6px; margin: 8px 6px 5px; border-radius: 3px; background: linear-gradient(90deg, var(--pokles), var(--zlta), var(--rast)); }
+  .rok-ciara span { position: absolute; top: 50%; width: 12px; height: 12px; box-sizing: border-box; border-radius: 50%;
+                    background: var(--karta); border: 3px solid var(--text); transform: translate(-50%, -50%); }
+  .rok-kraje { display: flex; justify-content: space-between; gap: 12px; }
+  .rok-kraje span:last-child { text-align: right; }
+  .odkazy { display: flex; flex-wrap: wrap; gap: 8px 20px; }
+  .odkazy [hidden] { display: none; }
   /* najnovšie správy pod grafom */
   .spravy { border-top: 1px solid var(--okraj); padding-top: 8px; }
   .spravy[hidden] { display: none; }
@@ -788,7 +801,9 @@
         podržaním presunúť). Indexy nemajú premarket ani afterhours. Synchronizácia prenáša akcie aj indexy.
         Indexy majú <b>vlastnú hranicu upozornení</b> (pozri 🔔 nižšie).</li>
       <li><b>×</b> odoberie akciu, <b>ťuknutie na kartu</b> otvorí detail.
-        Pod grafom sú najnovšie správy o akcii z Yahoo, automaticky preložené Google prekladačom (preklad môže byť nepresný) –
+        Pod grafom je najnižšia a najvyššia cena za 52 týždňov (bod na čiare = dnešná cena), objem a dividendy
+        (dátum = od tohto dňa sa akcia obchoduje bez nároku na výplatu). Odkaz <b>Opcie put / call</b> otvorí OptionCharts (iba akcie z USA).
+        Nižšie sú najnovšie správy o akcii z Yahoo, automaticky preložené Google prekladačom (preklad môže byť nepresný) –
         ťuknutie na titulok otvorí preložený článok, <b>originál</b> anglický.</li>
       <li><b>Zmena poradia:</b> pri zoradení „moje poradie“ <b>podrž prst</b> na karte (asi pol sekundy, mobil krátko zavibruje)
         a bez zdvihnutia ju posuň na nové miesto. Na počítači podrž tlačidlo myši. Pri okraji obrazovky sa stránka posúva sama.</li>
@@ -902,8 +917,12 @@
     </div>
     <div class="velky-graf" id="velky-graf"></div>
     <div class="suhrn" id="suhrn"></div>
+    <section class="cisla" id="cisla" aria-label="Čísla o akcii" hidden></section>
     <section class="spravy" id="spravy" aria-label="Najnovšie správy" hidden></section>
-    <a class="odkaz" id="okno-odkaz" target="_blank" rel="noopener">Otvoriť na Yahoo Finance ↗</a>
+    <div class="odkazy">
+      <a class="odkaz" id="okno-odkaz" target="_blank" rel="noopener">Otvoriť na Yahoo Finance ↗</a>
+      <a class="odkaz" id="okno-opcie" target="_blank" rel="noopener noreferrer" hidden>Opcie put / call ↗</a>
+    </div>
   </div>
 </dialog>
 
@@ -1782,10 +1801,54 @@
     document.getElementById("okno-nazov").textContent = u.nazov + (u.burza ? " · " + u.burza : "");
     document.getElementById("okno-cena").innerHTML = blokyCien(u);
     document.getElementById("okno-odkaz").href = "https://finance.yahoo.com/quote/" + encodeURIComponent(skratka);
+    // opcie iba pri amerických akciách (KO, BRK-B) – nie indexy, kryptomeny ani zahraničné burzy (SAP.DE)
+    const opcie = document.getElementById("okno-opcie");
+    opcie.hidden = u.mena !== "USD" || !/^[A-Z]{1,5}(-[A-Z])?$/.test(skratka);
+    opcie.href = "https://optioncharts.io/options/" + encodeURIComponent(skratka);
     const okno = document.getElementById("okno");
     if (!okno.open) okno.showModal();   // pri prekreslení už otvoreného okna iba obnovíme obsah
     zobrazRozsah(rozsah);
+    ukazCisla(skratka);
     ukazSpravy(skratka);
+  }
+
+  // ---- Čísla o akcii pod grafom: 52 týždňov, objem, dividendy ----
+  const cislaAkcii = {};   // skratka -> { cas, cisla }
+  const CISLA_PLATIA_MS = 5 * 60 * 1000;
+  async function ukazCisla(skratka) {
+    const miesto = document.getElementById("cisla");
+    let ulozene = cislaAkcii[skratka];
+    if (!ulozene) miesto.hidden = true;   // iná akcia, čísla ešte nemáme
+    else kresliCisla(skratka, ulozene.cisla);
+    if (ulozene && Date.now() - ulozene.cas < CISLA_PLATIA_MS) return;
+    ulozene = cislaAkcii[skratka] = { cas: Date.now(), cisla: ulozene ? ulozene.cisla : null };
+    try {
+      const v = await ziskaj("cisla=" + encodeURIComponent(skratka));
+      if (v && !v.chyba && !Array.isArray(v)) ulozene.cisla = v;   // starší Worker pošle prázdny zoznam
+    } catch (e) {
+      ulozene.cas = Date.now() - CISLA_PLATIA_MS + 60 * 1000;   // bez spojenia: znova o minútu
+    }
+    if (otvorena === skratka) kresliCisla(skratka, ulozene.cisla);
+  }
+  function kresliCisla(skratka, c) {
+    const miesto = document.getElementById("cisla"), u = udaje[skratka];
+    const suma = (x) => { const p = vMene(x, c.mena); return `<b>${cislo(p.cena)} ${p.mena}</b>`; };
+    let html = "";
+    if (c && u && c.min > 0 && c.max > c.min) {
+      const poloha = Math.max(0, Math.min(100, (u.cena - c.min) / (c.max - c.min) * 100));
+      html += `<div class="rok-ciara" title="Kde je cena medzi ročným minimom a maximom"><span style="left:${poloha.toFixed(1)}%"></span></div>
+        <div class="rok-kraje"><span>Ročné min.<br>${suma(c.min)}</span><span>Ročné max.<br>${suma(c.max)}</span></div>
+        <p>Od maxima: <b>${percento(Math.min(0, (u.cena - c.max) / c.max * 100))}</b> · od minima: <b>${percento(Math.max(0, (u.cena - c.min) / c.min * 100))}</b></p>`;
+    }
+    if (c && c.objem && !skratka.startsWith("^")) {   // pri indexe objem nič nehovorí
+      html += `<p>Objem: <b>${kusyText(c.objem)}</b>${c.objemPriemer ? ` · bežne <b>${kusyText(c.objemPriemer)}</b> za deň` : ""}</p>`;
+    }
+    if (c && c.dividendy) {
+      const d = c.dividendy;
+      html += `<p>Dividendy za rok: ${suma(d.rok)} (<b>${cislo(d.rok / u.cena * 100)} %</b>) · posledná ${suma(d.posledna)}, ${datum(d.cas, true)}</p>`;
+    } else if (html && !skratka.startsWith("^")) html += "<p>Dividendy: za posledný rok žiadne</p>";
+    miesto.hidden = !html;
+    miesto.innerHTML = html && `<h3>Čísla o ${skratka.startsWith("^") ? "indexe" : "akcii"}</h3>` + html;
   }
 
   // ---- Najnovšie správy pod grafom ----

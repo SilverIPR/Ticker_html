@@ -4,6 +4,7 @@ Robí to isté ako Cloudflare Worker (hosting/cloudflare-worker.js):
     yahoo.php?s=KO,MCD        ceny dnes vrátane premarketu a afterhours
     yahoo.php?graf=KO&r=1mo   graf so sviečkami (r = 1d, 5d, 1mo, 6mo, 1y, 5y, 10y, max)
     yahoo.php?hladaj=coca     vyhľadanie firmy podľa názvu
+    yahoo.php?cisla=KO        čísla o akcii (52 týždňov, objem, dividendy)
     yahoo.php?spravy=KO       najnovšie správy o akcii
     yahoo.php?trh=aktivne     prehľad trhu (aktivne, rast, pokles)
 
@@ -151,6 +152,25 @@ def hladaj(text):
             if q.get("symbol") and q.get("quoteType") in TYPY][:6]
 
 
+def cisla_akcie(skratka):
+    """52 týždňov, objem a dividendy (rovnako ako v Cloudflare Workeri)."""
+    adresa = ("https://query1.finance.yahoo.com/v8/finance/chart/"
+              + urllib.parse.quote(skratka) + "?range=1y&interval=1d&events=div")
+    poziadavka = urllib.request.Request(adresa, headers={"User-Agent": "Mozilla/5.0"})
+    with urllib.request.urlopen(poziadavka, timeout=10) as odpoved:
+        vysledok = json.load(odpoved)["chart"]["result"][0]
+    meta = vysledok["meta"]
+    objemy = [v for v in (vysledok["indicators"]["quote"][0].get("volume") or [])[:-1] if v][-63:]
+    dividendy = sorted((vysledok.get("events") or {}).get("dividends", {}).values(), key=lambda d: d["date"])
+    za_rok = [d for d in dividendy if d["amount"] > 0 and d["date"] >= time.time() - 360 * 86400]
+    return {"mena": meta.get("currency", ""),
+            "min": meta.get("fiftyTwoWeekLow"), "max": meta.get("fiftyTwoWeekHigh"),
+            "objem": meta.get("regularMarketVolume") or None,
+            "objemPriemer": round(sum(objemy) / len(objemy)) if objemy else None,
+            "dividendy": {"rok": round(sum(d["amount"] for d in za_rok), 4), "pocet": len(za_rok),
+                          "posledna": round(za_rok[-1]["amount"], 4), "cas": za_rok[-1]["date"]} if za_rok else None}
+
+
 def spravy_akcie(skratka):
     """Najviac 4 titulky, najnovší prvý (rovnaký výber ako v Cloudflare Workeri)."""
     adresa = ("https://query1.finance.yahoo.com/v1/finance/search?q="
@@ -239,6 +259,11 @@ def odpovedz(parametre):
     text = parametre.get("hladaj", [""])[0].strip()[:50]
     if text:
         return s_pamatou("hladaj|" + text.lower(), 3600, lambda: hladaj(text), "")
+    cisla = parametre.get("cisla", [""])[0].upper()
+    if cisla:
+        if not SKRATKA.fullmatch(cisla):
+            return {"chyba": "zlá požiadavka"}
+        return s_pamatou("cisla|" + cisla, 300, lambda: cisla_akcie(cisla), cisla)
     spravy = parametre.get("spravy", [""])[0].upper()
     if spravy:
         if not SKRATKA.fullmatch(spravy):

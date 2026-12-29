@@ -3,7 +3,8 @@
 //   ?s=KO,MCD,TSLA        ceny dnes vrátane premarketu a afterhours
 //   ?graf=KO&r=1mo        graf so sviečkami (r = 1d, 5d, 1mo, 6mo, 1y, 5y, 10y, max)
 //   ?hladaj=coca cola     vyhľadanie firmy podľa názvu
-//   ?spravy=KO             najnovšie správy o akcii (titulky z Yahoo, po anglicky)
+//   ?cisla=KO             čísla o akcii (52 týždňov, objem, dividendy)
+//   ?spravy=KO            najnovšie správy o akcii (titulky z Yahoo, po anglicky)
 //   ?trh=aktivne          prehľad trhu (aktivne, rast, pokles) – 100 akcií s cenami
 //   ?sync=KOD             zoznam akcií (a indexov) uložený pod kódom (GET prečíta, POST uloží)
 //   ?push=…               push oznámenia (kluc, registruj, zrus, spravy)
@@ -149,6 +150,35 @@ async function hladaj(text) {
       burza: q.exchDisp || q.exchange || "",
       typ: TYPY[q.quoteType],
     }));
+}
+
+// Čísla o akcii: najnižšia a najvyššia cena za 52 týždňov, dnešný a priemerný objem, dividendy
+async function cislaAkcie(skratka) {
+  const odpoved = await fetch("https://query1.finance.yahoo.com/v8/finance/chart/" + encodeURIComponent(skratka) +
+    "?range=1y&interval=1d&events=div", {
+    headers: { "User-Agent": "Mozilla/5.0" },
+    cf: { cacheTtl: 300, cacheEverything: true },
+  });
+  if (!odpoved.ok) throw new Error("Yahoo odpovedal " + odpoved.status);
+  const vysledok = (await odpoved.json())?.chart?.result?.[0];
+  if (!vysledok) throw new Error("neznáma skratka");
+  const meta = vysledok.meta;
+  // priemer z posledných 63 obchodných dní (asi 3 mesiace), bez dnešného nedokončeného dňa
+  const objemy = (vysledok.indicators?.quote?.[0]?.volume || []).slice(0, -1).filter(v => v > 0).slice(-63);
+  // 360 dní namiesto 365, aby sa pri posunutom termíne nezapočítala tá istá výplata z dvoch rokov
+  const od = Date.now() / 1000 - 360 * 86400;
+  const dividendy = Object.values(vysledok.events?.dividends || {}).filter(d => d.amount > 0).sort((a, b) => a.date - b.date);
+  const zaRok = dividendy.filter(d => d.date >= od);
+  const posledna = zaRok[zaRok.length - 1];
+  return {
+    mena: meta.currency || "",
+    min: meta.fiftyTwoWeekLow ?? null,
+    max: meta.fiftyTwoWeekHigh ?? null,
+    objem: meta.regularMarketVolume || null,
+    objemPriemer: objemy.length ? Math.round(objemy.reduce((a, b) => a + b, 0) / objemy.length) : null,
+    dividendy: posledna ? { rok: zaokruhli(zaRok.reduce((a, d) => a + d.amount, 0)), pocet: zaRok.length,
+                            posledna: zaokruhli(posledna.amount), cas: posledna.date } : null,
+  };
 }
 
 // Najnovšie správy o akcii alebo indexe (najviac 4 titulky, najnovšia prvá)
@@ -467,6 +497,11 @@ async function odpovedz(adresa, request, env) {
   }
   const text = (adresa.searchParams.get("hladaj") || "").trim().slice(0, 50);
   if (text) return hladaj(text).catch(e => ({ chyba: String(e.message || e) }));
+  const cisla = (adresa.searchParams.get("cisla") || "").toUpperCase();
+  if (cisla) {
+    if (!SKRATKA.test(cisla)) return { chyba: "zlá požiadavka" };
+    return cislaAkcie(cisla).catch(e => ({ chyba: String(e.message || e) }));
+  }
   const spravy = (adresa.searchParams.get("spravy") || "").toUpperCase();
   if (spravy) {
     if (!SKRATKA.test(spravy)) return { chyba: "zlá požiadavka" };
