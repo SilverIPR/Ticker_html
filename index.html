@@ -817,7 +817,7 @@
         Indexy majú <b>vlastnú hranicu upozornení</b> (pozri 🔔 nižšie).</li>
       <li><b>×</b> odoberie akciu, <b>ťuknutie na kartu</b> otvorí detail.
         Pod grafom je najnižšia a najvyššia cena za 52 týždňov (bod na čiare = dnešná cena), objem a dividendy
-        (dátum = od tohto dňa sa akcia obchoduje bez nároku na výplatu). Odkaz <b>Opcie put / call</b> otvorí OptionCharts (iba akcie z USA).
+        (dátum = od tohto dňa sa akcia obchoduje bez nároku na výplatu). Pri amerických firmách je tam aj dátum najbližších výsledkov (môže sa ešte posunúť, pri niektorých firmách chýba). Odkaz <b>Opcie put / call</b> otvorí OptionCharts (iba akcie z USA).
         Nižšie sú najnovšie správy o akcii z Yahoo, automaticky preložené Google prekladačom (preklad môže byť nepresný) –
         ťuknutie na titulok otvorí preložený článok, <b>originál</b> anglický.</li>
       <li><b>Zmena poradia:</b> pri zoradení „moje poradie“ <b>podrž prst</b> na karte (asi pol sekundy, mobil krátko zavibruje)
@@ -1871,6 +1871,14 @@
       const d = c.dividendy;
       html += `<p>Dividendy za rok: ${suma(d.rok)} (<b>${cislo(d.rok / u.cena * 100)} %</b>) · posledná ${suma(d.posledna)}, ${datum(d.cas, true)}</p>`;
     } else if (html && !skratka.startsWith("^")) html += "<p>Dividendy: za posledný rok žiadne</p>";
+    if (c && c.vysledky && /^\d{4}-\d\d-\d\d$/.test(c.vysledky.datum)) {
+      // rátame celé dni medzi dátumami, nie hodiny
+      const [r, m, d] = c.vysledky.datum.split("-").map(Number), t = new Date();
+      const dni = Math.round((Date.UTC(r, m - 1, d) - Date.UTC(t.getFullYear(), t.getMonth(), t.getDate())) / 86400000);
+      const zaDni = dni === 0 ? "dnes" : dni === 1 ? "zajtra" : dni < 5 ? `o ${dni} dni` : `o ${dni} dní`;
+      const kedy = { pred: ", pred otvorením burzy", po: ", po zatvorení burzy" }[c.vysledky.kedy] || "";
+      if (dni >= 0) html += `<p>Najbližšie výsledky firmy: <b>${d}. ${m}. ${r}</b> (${zaDni}${kedy})</p>`;
+    }
     miesto.hidden = !html;
     miesto.innerHTML = html && `<h3>Čísla o ${skratka.startsWith("^") ? "indexe" : "akcii"}</h3>` + html;
   }

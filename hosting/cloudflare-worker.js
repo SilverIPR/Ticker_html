@@ -3,7 +3,7 @@
 //   ?s=KO,MCD,TSLA        ceny dnes vrátane premarketu a afterhours
 //   ?graf=KO&r=1mo        graf so sviečkami (r = 1d, 5d, 1mo, 6mo, 1y, 5y, 10y, max)
 //   ?hladaj=coca cola     vyhľadanie firmy podľa názvu
-//   ?cisla=KO             čísla o akcii (52 týždňov, objem, dividendy)
+//   ?cisla=KO             čísla o akcii (52 týždňov, objem, dividendy, dátum výsledkov)
 //   ?spravy=KO            najnovšie správy o akcii (titulky z Yahoo, po anglicky)
 //   ?trh=aktivne          prehľad trhu (aktivne, rast, pokles) – 100 akcií s cenami
 //   ?sync=KOD             zoznam akcií (a indexov) uložený pod kódom (GET prečíta, POST uloží)
@@ -11,6 +11,8 @@
 //
 // Celý tento súbor skopíruj do editora na Cloudflare (Ctrl+A, Ctrl+C) a klikni Nasadiť.
 // Synchronizácia aj push potrebujú úložisko KV prepojené s Workerom pod menom ZOZNAMY.
+// Dátumy výsledkov firiem potrebujú tajomstvo ALPHAVANTAGE_KLUC (bezplatný kľúč z alphavantage.co),
+// bez neho sa iba nezobrazia.
 // Push oznámenia navyše tajomstvo VAPID_PRIVATE a časovač (Cron Trigger) „* * * * *“.
 
 const MAX_SKRATIEK = 30;
@@ -153,7 +155,7 @@ async function hladaj(text) {
 }
 
 // Čísla o akcii: najnižšia a najvyššia cena za 52 týždňov, dnešný a priemerný objem, dividendy
-async function cislaAkcie(skratka) {
+async function cislaAkcie(skratka, env) {
   const odpoved = await fetch("https://query1.finance.yahoo.com/v8/finance/chart/" + encodeURIComponent(skratka) +
     "?range=1y&interval=1d&events=div", {
     headers: { "User-Agent": "Mozilla/5.0" },
@@ -178,7 +180,57 @@ async function cislaAkcie(skratka) {
     objemPriemer: objemy.length ? Math.round(objemy.reduce((a, b) => a + b, 0) / objemy.length) : null,
     dividendy: posledna ? { rok: zaokruhli(zaRok.reduce((a, d) => a + d.amount, 0)), pocet: zaRok.length,
                             posledna: zaokruhli(posledna.amount), cas: posledna.date } : null,
+    ...(meta.instrumentType === "EQUITY" && meta.currency === "USD" ? await najblizsieVysledky(skratka, env) : {}),
   };
+}
+
+// Dátumy najbližších výsledkov firiem (Alpha Vantage). Jedna odpoveď obsahuje všetky firmy na 3 mesiace,
+// preto ju stiahneme raz za deň a uložíme do KV – zadarmo je iba 25 stiahnutí denne.
+const VYSLEDKY_PLATIA_MS = 20 * 3600 * 1000;
+const VYSLEDKY_ZNOVA_MS = 3 * 3600 * 1000;   // po neúspechu skúsime až o 3 hodiny
+let vysledkyPamat = null;   // { cas, pokus, firmy: { KO: ["2027-02-09", "pred" | "po" | ""] } }
+
+async function stiahniVysledky(kluc) {
+  const odpoved = await fetch("https://www.alphavantage.co/query?function=EARNINGS_CALENDAR&horizon=3month&apikey=" +
+    encodeURIComponent(kluc), { signal: AbortSignal.timeout(10000) });
+  const firmy = {};
+  for (const riadok of (await odpoved.text()).split(/\r?\n/)) {
+    // skratka, názov (môže byť v úvodzovkách s čiarkou), dátum, …, čas dňa
+    const m = riadok.match(/^([A-Z0-9.\-]+),(?:"(?:[^"]|"")*"|[^,]*),(\d{4}-\d\d-\d\d),.*,([^,]*)$/);
+    if (!m) continue;
+    const skratka = m[1].replace(".", "-");   // BRK.B -> BRK-B ako na Yahoo
+    if (firmy[skratka] && firmy[skratka][0] <= m[2]) continue;   // necháme najbližší termín
+    firmy[skratka] = [m[2], m[3] === "pre-market" ? "pred" : m[3] === "post-market" ? "po" : ""];
+  }
+  // pri chybe príde text – neposielame ho ďalej, môže v ňom byť kľúč
+  if (Object.keys(firmy).length < 100) throw new Error("zoznam výsledkov neprišiel");
+  return firmy;
+}
+
+// Nikdy nevyhodí chybu, aby kvôli výsledkom nechýbali ostatné čísla o akcii
+async function najblizsieVysledky(skratka, env) {
+  const kluc = (env.ALPHAVANTAGE_KLUC || "").trim();
+  if (!kluc || !env.ZOZNAMY) return { vysledky: null, vysledkyStav: "chýba kľúč" };
+  try {
+    const teraz = Date.now();
+    const stare = (v) => !v || (teraz - v.cas > VYSLEDKY_PLATIA_MS && teraz - v.pokus > VYSLEDKY_ZNOVA_MS);
+    if (stare(vysledkyPamat)) vysledkyPamat = await env.ZOZNAMY.get("vysledky", "json");
+    if (stare(vysledkyPamat)) {
+      const predtym = vysledkyPamat || { cas: 0, firmy: {} };
+      // pokus zapíšeme hneď, aby súbežné požiadavky nesťahovali to isté
+      vysledkyPamat = { ...predtym, pokus: teraz };
+      try {
+        vysledkyPamat = { cas: teraz, pokus: teraz, firmy: await stiahniVysledky(kluc) };
+      } catch (e) { /* ostanú predošlé dátumy */ }
+      await env.ZOZNAMY.put("vysledky", JSON.stringify(vysledkyPamat));
+    }
+    const dnesNY = new Date(teraz).toLocaleDateString("en-CA", { timeZone: "America/New_York" });   // RRRR-MM-DD
+    const v = vysledkyPamat.firmy[skratka];
+    return { vysledky: v && v[0] >= dnesNY ? { datum: v[0], kedy: v[1] } : null,
+             vysledkyStav: vysledkyPamat.cas ? "ok" : "zoznam neprišiel" };
+  } catch (e) {
+    return { vysledky: null, vysledkyStav: "chyba" };
+  }
 }
 
 // Najnovšie správy o akcii alebo indexe (najviac 4 titulky, najnovšia prvá)
@@ -500,7 +552,7 @@ async function odpovedz(adresa, request, env) {
   const cisla = (adresa.searchParams.get("cisla") || "").toUpperCase();
   if (cisla) {
     if (!SKRATKA.test(cisla)) return { chyba: "zlá požiadavka" };
-    return cislaAkcie(cisla).catch(e => ({ chyba: String(e.message || e) }));
+    return cislaAkcie(cisla, env).catch(e => ({ chyba: String(e.message || e) }));
   }
   const spravy = (adresa.searchParams.get("spravy") || "").toUpperCase();
   if (spravy) {
