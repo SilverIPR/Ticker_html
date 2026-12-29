@@ -933,7 +933,15 @@
   const jeIndex = (u) => String(u.skratka || "").startsWith("^");
   function upravIndex(u) {
     if (!u || u.chyba || !jeIndex(u)) return u;
-    return { ...u, mimo: null, nazov: NAZVY_INDEXOV[u.skratka] || u.nazov };
+    return { ...u, mimo: null, nazov: NAZVY_INDEXOV[u.skratka] || u.nazov, zatvorenie: zatvorenieIndexu(u) };
+  }
+  // Americké indexy (otvárajú 9:30 v New Yorku) majú v Yahoo koniec o 15 minút neskôr (16:15 ako VIX),
+  // burza však zatvára 16:00 (pri skrátenom dni 13:00) – tých 15 minút odpočítame
+  const casNewYork = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "numeric", hourCycle: "h23" });
+  function zatvorenieIndexu(u) {
+    if (!u.otvorenie || !u.zatvorenie) return u.zatvorenie;
+    const otv = casNewYork.format(new Date(u.otvorenie * 1000));
+    return /^0?9:30$/.test(otv) && (u.zatvorenie - u.otvorenie) % 1800 === 900 ? u.zatvorenie - 900 : u.zatvorenie;
   }
   const naIndexoch = () => nastavenia.pohlad === "indexy";
   const viditelny = () => naIndexoch() ? indexy : zoznam;   // zoznam, ktorý je práve na obrazovke
