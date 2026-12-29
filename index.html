@@ -587,8 +587,12 @@
     .rozsahy button { padding: 6px 2px; font-size: 0.85rem; }
     .rozsahy .typ-grafu { margin-left: 4px; padding: 6px 8px; }
     .minuty button { padding: 3px 2px; font-size: 0.8rem; }
+    /* pod otvoreným oknom sa hlavná obrazovka nesmie posúvať ani presvitať (potiahnutie za okraj, skrytie lišty prehliadača) */
+    html:has(dialog[open]) { overflow: hidden; overscroll-behavior: none; }
+    dialog::backdrop { background: var(--karta); }
     /* detail na celý displej */
     dialog {
+      overscroll-behavior: none;
       width: 100%;
       height: 100%;
       max-width: 100%;
