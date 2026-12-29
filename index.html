@@ -2200,12 +2200,22 @@
     if (sviec) {
       // sviečky: knôt od max po min, telo od otvorenia po záver (rast plné, pokles plné červené)
       const sirka = Math.max(1, Math.min(14, sviec.sirka * 0.7));
+      // Knôt je pri každom intervale rovnako tenký (asi pol px) a presne v strede tela. Šírky aj polohy
+      // zarovnávame na skutočné body displeja – inak by boli niektoré knôty rozmazané a vyzerali hrubšie.
+      const hustota = window.devicePixelRatio || 1;
+      const knotBodov = Math.max(1, Math.round(hustota / 2));
+      let teloBodov = Math.max(knotBodov, Math.round(sirka * hustota));
+      if ((teloBodov - knotBodov) % 2) teloBodov--;   // rovnaký presah tela na oboch stranách knôtu
+      const knot = knotBodov / hustota, telo = teloBodov / hustota;
       for (const s of sviec) {
         const xs = Math.min(Math.max(den ? x(s.stred) : x(s.t), L + sirka / 2), S - R - sirka / 2);
         const f = s.c >= s.o ? "rast" : "pokles";
         const hore = y(Math.max(s.o, s.c)), vyska = Math.max(1, Math.abs(y(s.o) - y(s.c)));
-        svg += `<line x1="${xs.toFixed(1)}" x2="${xs.toFixed(1)}" y1="${y(s.h).toFixed(1)}" y2="${y(s.l).toFixed(1)}" stroke="var(--${f})" stroke-width="1"/>`;
-        svg += `<rect x="${(xs - sirka / 2).toFixed(1)}" y="${hore.toFixed(1)}" width="${sirka.toFixed(1)}" height="${vyska.toFixed(1)}" fill="var(--${f})"/>`;
+        const xk = Math.round((xs - knot / 2) * hustota) / hustota;   // ľavý okraj knôtu
+        const xt = xk - (telo - knot) / 2;
+        const yh = y(s.h);
+        svg += `<rect x="${xk.toFixed(3)}" y="${yh.toFixed(1)}" width="${knot.toFixed(3)}" height="${Math.max(0, y(s.l) - yh).toFixed(1)}" fill="var(--${f})" shape-rendering="crispEdges"/>`;
+        svg += `<rect x="${xt.toFixed(3)}" y="${hore.toFixed(1)}" width="${telo.toFixed(3)}" height="${vyska.toFixed(1)}" fill="var(--${f})" shape-rendering="crispEdges"/>`;
       }
     } else {
       // plocha pod čiarou a samotná čiara
