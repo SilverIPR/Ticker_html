@@ -619,7 +619,7 @@
 <body>
 
 <header>
-  <h1><span class="ikona" aria-hidden="true">📈</span> <span>Ticker</span><span class="podnadpis"> – moje akcie</span></h1>
+  <h1><span class="ikona" id="logo" aria-hidden="true">📈</span> <span>Ticker</span><span class="podnadpis" id="podnadpis"> – moje akcie</span></h1>
   <button type="button" class="tema" id="tema" title="Prepnúť svetlý / tmavý režim" aria-label="Prepnúť svetlý / tmavý režim"></button>
   <form id="formular">
     <!-- nápoveda namiesto placeholdera: ak sa do políčka nezmestí, posúva sa (placeholder sa posúvať nedá) -->
@@ -1538,6 +1538,9 @@
     for (const b of document.querySelectorAll("#pohlad button")) {
       b.setAttribute("aria-pressed", b.dataset.pohlad === (naIndexoch() ? "indexy" : "akcie"));
     }
+    // logo v hlavičke podľa zobrazeného zoznamu (rovnaké ikonky ako na prepínači)
+    document.getElementById("logo").textContent = naIndexoch() ? "🌍" : "📈";
+    document.getElementById("podnadpis").textContent = naIndexoch() ? " – akciové indexy" : " – moje akcie";
     const napoveda = document.querySelector(".napoveda-text");
     const textNapovedy = naIndexoch() ? "index: skratka alebo názov" : "skratka alebo názov firmy";
     if (napoveda.textContent !== textNapovedy) {
