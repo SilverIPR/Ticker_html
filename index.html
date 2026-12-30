@@ -515,6 +515,8 @@
   .cisla b.termin { color: var(--zlta); }   /* dátum výsledkov firmy je dôležitý */
   .cisla p { margin: 4px 0 0; }
   /* ručne zadaný dátum výsledkov */
+  .cisla .rucne { display: inline-block; margin: 4px 4px 0 0; padding: 1px 7px; border: 1px solid var(--zlta); border-radius: 6px;
+                  background: var(--zlta-podklad); color: var(--zlta); font-size: 0.75rem; font-weight: 600; white-space: nowrap; }
   .cisla .ceruzka { margin: -6px 0; padding: 6px 8px; border: 0; background: none; font-size: 0.85rem; line-height: 1; }
   .vysledky-uprava { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0 0; }
   .vysledky-uprava label { flex: 1 0 100%; }
@@ -1945,7 +1947,8 @@
     // V zozname chýbajú aj veľké firmy (Oracle, Nvidia…) – vtedy odkaz na kalendár Yahoo a ručné zadanie. Fondy výsledky nemajú.
     if (!vysledkyHtml && html && u && c.mena === "USD" && Object.keys(vysledkyFiriem).length &&
         /^[A-Z]{1,5}(-[A-Z])?$/.test(skratka) && !/\b(ETF|ETN|Fund|SPDR|iShares|Vanguard|ProShares|Direxion|QQQ)\b/i.test(u.nazov)) {
-      const odkaz = `<a href="https://finance.yahoo.com/calendar/earnings?symbol=${encodeURIComponent(skratka)}" target="_blank" rel="noopener">pozrieť na Yahoo ↗</a>`;
+      const odkazYahoo = (text) => `<a href="https://finance.yahoo.com/calendar/earnings?symbol=${encodeURIComponent(skratka)}" target="_blank" rel="noopener">${text} ↗</a>`;
+      const odkaz = odkazYahoo("pozrieť na Yahoo");
       const rucny = Object.hasOwn(vysledkyRucne, skratka) ? String(vysledkyRucne[skratka]) : "";
       const rucnyText = rucny && riadokVysledkov([rucny, ""]);
       if (upravaVysledkov === skratka) {
@@ -1955,7 +1958,10 @@
           <button class="hlavne">Uložiť</button>${rucnyText ? '<button type="button" data-vysledky="zmazat">Zmazať</button>' : ""}
           <button type="button" data-vysledky="zrusit">Zrušiť</button></form>`;
       } else {
-        vysledkyHtml = `<p>${rucnyText || "Najbližšie výsledky firmy: " + odkaz} <button type="button" class="ceruzka" data-vysledky="upravit" title="Zadať dátum ručne" aria-label="Zadať dátum výsledkov ručne">✏️</button></p>`;
+        // pri ručnom dátume je vidieť, že nie je zo zoznamu, a odkaz ostáva na overenie (termín sa môže posunúť)
+        const obsah = rucnyText ? `${rucnyText}<br><span class="rucne">doplnené ručne</span> ${odkazYahoo("overiť na Yahoo")}`
+                                : "Najbližšie výsledky firmy: " + odkaz;
+        vysledkyHtml = `<p>${obsah} <button type="button" class="ceruzka" data-vysledky="upravit" title="Zadať dátum ručne" aria-label="Zadať dátum výsledkov ručne">✏️</button></p>`;
       }
     }
     html += vysledkyHtml;
