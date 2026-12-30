@@ -508,6 +508,7 @@
   .cisla { border-top: 1px solid var(--okraj); padding-top: 8px; font-size: 0.85rem; color: var(--tlmene); font-variant-numeric: tabular-nums; }
   .cisla[hidden] { display: none; }
   .cisla h3 { margin: 0 0 4px; font-size: 0.95rem; color: var(--text); }
+  .cisla a { color: var(--akcent); }
   .cisla b { color: var(--text); font-weight: 700; }
   .cisla b.hore { color: var(--rast); }
   .cisla b.dole { color: var(--pokles); }
@@ -817,7 +818,7 @@
         Indexy majú <b>vlastnú hranicu upozornení</b> (pozri 🔔 nižšie).</li>
       <li><b>×</b> odoberie akciu, <b>ťuknutie na kartu</b> otvorí detail.
         Pod grafom je najnižšia a najvyššia cena za 52 týždňov (bod na čiare = dnešná cena), objem a dividendy
-        (dátum = od tohto dňa sa akcia obchoduje bez nároku na výplatu). Pri amerických firmách je tam aj dátum najbližších výsledkov (môže sa ešte posunúť, pri niektorých firmách chýba). Odkaz <b>Opcie put / call</b> otvorí OptionCharts (iba akcie z USA).
+        (dátum = od tohto dňa sa akcia obchoduje bez nároku na výplatu). Pri amerických firmách je tam aj dátum najbližších výsledkov (môže sa ešte posunúť; ak ho nepoznáme, je tam odkaz na kalendár Yahoo). Odkaz <b>Opcie put / call</b> otvorí OptionCharts (iba akcie z USA).
         Nižšie sú najnovšie správy o akcii z Yahoo, automaticky preložené Google prekladačom (preklad môže byť nepresný) –
         ťuknutie na titulok otvorí preložený článok, <b>originál</b> anglický.</li>
       <li><b>Zmena poradia:</b> pri zoradení „moje poradie“ <b>podrž prst</b> na karte (asi pol sekundy, mobil krátko zavibruje)
@@ -1888,6 +1889,7 @@
       const d = c.dividendy;
       html += `<p>Dividendy za rok: ${suma(d.rok)} (<b>${cislo(d.rok / u.cena * 100)} %</b>) · posledná ${suma(d.posledna)}, ${datum(d.cas, true)}</p>`;
     } else if (html && !skratka.startsWith("^")) html += "<p>Dividendy: za posledný rok žiadne</p>";
+    let vysledkyHtml = "";
     // iba americké firmy – skratka inde môže patriť inej firme
     const vysledky = c && c.mena === "USD" && Object.hasOwn(vysledkyFiriem, skratka) ? vysledkyFiriem[skratka] : null;
     if (vysledky && /^\d{4}-\d\d-\d\d$/.test(vysledky[0])) {
@@ -1896,8 +1898,14 @@
       const dni = Math.round((Date.UTC(r, m - 1, d) - Date.UTC(t.getFullYear(), t.getMonth(), t.getDate())) / 86400000);
       const zaDni = dni === 0 ? "dnes" : dni === 1 ? "zajtra" : dni < 5 ? `o ${dni} dni` : `o ${dni} dní`;
       const kedy = { pred: ", pred otvorením burzy", po: ", po zatvorení burzy" }[vysledky[1]] || "";
-      if (dni >= 0) html += `<p>Najbližšie výsledky firmy: <b>${d}. ${m}. ${r}</b> (${zaDni}${kedy})</p>`;
+      if (dni >= 0) vysledkyHtml = `<p>Najbližšie výsledky firmy: <b>${d}. ${m}. ${r}</b> (${zaDni}${kedy})</p>`;
     }
+    // V zozname chýbajú aj veľké firmy (Oracle, Nvidia…) – vtedy odkaz na kalendár Yahoo. Fondy výsledky nemajú.
+    if (!vysledkyHtml && html && u && c.mena === "USD" && Object.keys(vysledkyFiriem).length &&
+        /^[A-Z]{1,5}(-[A-Z])?$/.test(skratka) && !/\b(ETF|ETN|Fund|SPDR|iShares|Vanguard|ProShares|Direxion|QQQ)\b/i.test(u.nazov)) {
+      vysledkyHtml = `<p>Najbližšie výsledky firmy: <a href="https://finance.yahoo.com/calendar/earnings?symbol=${encodeURIComponent(skratka)}" target="_blank" rel="noopener">pozrieť na Yahoo ↗</a></p>`;
+    }
+    html += vysledkyHtml;
     miesto.hidden = !html;
     miesto.innerHTML = html && `<h3>Čísla o ${skratka.startsWith("^") ? "indexe" : "akcii"}</h3>` + html;
   }
