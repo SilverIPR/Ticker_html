@@ -520,6 +520,8 @@
   .cisla .ceruzka { margin: -6px 0; padding: 6px 8px; border: 0; background: none; font-size: 0.85rem; line-height: 1; }
   .vysledky-uprava { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
   .vysledky-uprava label { flex: 1 0 100%; }
+  .vysledky-uprava select { flex: 0 1 auto; min-width: 0; height: 34px; box-sizing: border-box; padding: 0 4px; border: 1px solid var(--okraj); border-radius: 8px;
+                            background: var(--karta); color: var(--text); font: inherit; font-size: 16px; }
   .vysledky-uprava input { flex: 0 0 auto; width: 132px; height: 34px; box-sizing: border-box; padding: 0 8px; border: 1px solid var(--okraj); border-radius: 8px;
                            background: var(--karta); color: var(--text); font: inherit; font-size: 16px; }   /* 16 px: iPhone inak stránku priblíži */
   .vysledky-uprava button { height: 34px; padding: 0 7px; background: var(--jemne); color: var(--text); }
@@ -829,7 +831,7 @@
         Indexy majú <b>vlastnú hranicu upozornení</b> (pozri 🔔 nižšie).</li>
       <li><b>×</b> odoberie akciu, <b>ťuknutie na kartu</b> otvorí detail.
         Pod grafom je najnižšia a najvyššia cena za 52 týždňov (bod na čiare = dnešná cena), objem a dividendy
-        (dátum = od tohto dňa sa akcia obchoduje bez nároku na výplatu). Pri amerických firmách je tam aj dátum najbližších výsledkov (môže sa ešte posunúť; ak ho nepoznáme, je tam odkaz na kalendár Yahoo a ceruzkou ✏️ si dátum zapíšeš – uloží sa iba v tomto zariadení). Odkaz <b>Opcie put / call</b> otvorí OptionCharts (iba akcie z USA).
+        (dátum = od tohto dňa sa akcia obchoduje bez nároku na výplatu). Pri amerických firmách je tam aj dátum najbližších výsledkov (môže sa ešte posunúť; ak ho nepoznáme, je tam odkaz na kalendár Yahoo a ceruzkou ✏️ si dátum aj čas zapíšeš; čas vyber tak, ako ho píše Yahoo, napr. 4 PM, na náš sa prepočíta – uloží sa iba v tomto zariadení). Odkaz <b>Opcie put / call</b> otvorí OptionCharts (iba akcie z USA).
         Nižšie sú najnovšie správy o akcii z Yahoo, automaticky preložené Google prekladačom (preklad môže byť nepresný) –
         ťuknutie na titulok otvorí preložený článok, <b>originál</b> anglický.</li>
       <li><b>Zmena poradia:</b> pri zoradení „moje poradie“ <b>podrž prst</b> na karte (asi pol sekundy, mobil krátko zavibruje)
@@ -1883,9 +1885,34 @@
     if (otvorena === skratka) kresliCisla(skratka, ulozene.cisla);
   }
   // Dátum, ktorý v zozname chýba, si používateľ môže zapísať sám (ceruzka) – iba v tomto zariadení
-  const vysledkyRucne = { ...nacitaj("ticker-vysledky", {}) };   // { ORCL: "2027-03-11" }
+  const vysledkyRucne = { ...nacitaj("ticker-vysledky", {}) };   // { ORCL: "2027-03-11" alebo "2027-03-11 16:00" (čas New Yorku) }
   let upravaVysledkov = null;   // skratka, pri ktorej je práve otvorené zadávanie dátumu
   const isoDatum = (t) => `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`;
+  // Yahoo píše časy podľa New Yorku – prepočet na čas zariadenia (posun nie je vždy 6 hodín, v marci a na jeseň je chvíľu 5)
+  function casZNewYorku(den, hm) {
+    const [r, m, d] = den.split("-").map(Number), [h, min] = hm.split(":").map(Number);
+    for (const posun of [4, 5]) {
+      const t = new Date(Date.UTC(r, m - 1, d, h + posun, min));
+      if (Number(t.toLocaleString("en-US", { timeZone: "America/New_York", hour: "numeric", hourCycle: "h23" })) === h) return t;
+    }
+    return null;
+  }
+  const miestnyCas = (den, hm) => casZNewYorku(den, hm)?.toLocaleTimeString("sk-SK", { hour: "numeric", minute: "2-digit" }) || "";
+  // ponuka časov tak, ako ich píše Yahoo (4 PM), po výbere dátumu aj s naším časom
+  function ponukaCasov(den, vybrany) {
+    let html = '<option value="">čas neviem</option>';
+    for (let i = 6 * 4; i < 18 * 4; i++) {
+      const h = Math.floor(i / 4), min = String(i % 4 * 15).padStart(2, "0"), hm = `${String(h).padStart(2, "0")}:${min}`;
+      const yahoo = `${h % 12 || 12}${min === "00" ? "" : ":" + min} ${h < 12 ? "AM" : "PM"}`;
+      html += `<option value="${hm}"${hm === vybrany ? " selected" : ""}>${yahoo}${den ? " = " + miestnyCas(den, hm) : ""}</option>`;
+    }
+    return html;
+  }
+  document.getElementById("cisla").addEventListener("change", (e) => {
+    if (e.target.id !== "vysledky-den") return;
+    const ponuka = document.getElementById("vysledky-cas");
+    ponuka.innerHTML = ponukaCasov(e.target.value, ponuka.value);
+  });
   function ulozVysledky(skratka, den) {
     if (den) vysledkyRucne[skratka] = den; else delete vysledkyRucne[skratka];
     const dnesok = isoDatum(new Date());
@@ -1903,7 +1930,7 @@
   document.getElementById("cisla").addEventListener("submit", (e) => {
     e.preventDefault();
     if (!otvorena || !cislaAkcii[otvorena]) return;
-    ulozVysledky(otvorena, document.getElementById("vysledky-den").value);
+    ulozVysledky(otvorena, (document.getElementById("vysledky-den").value + " " + document.getElementById("vysledky-cas").value).trim());
     upravaVysledkov = null;
     kresliCisla(otvorena, cislaAkcii[otvorena].cisla, true);
   });
@@ -1933,14 +1960,14 @@
     let vysledkyHtml = "";
     // iba americké firmy – skratka inde môže patriť inej firme
     const vysledky = c && c.mena === "USD" && Object.hasOwn(vysledkyFiriem, skratka) ? vysledkyFiriem[skratka] : null;
-    const riadokVysledkov = ([den, cast]) => {
+    const riadokVysledkov = ([den, cast], hm = "") => {
       if (!/^\d{4}-\d\d-\d\d$/.test(den)) return "";
       // rátame celé dni medzi dátumami, nie hodiny
       const [r, m, d] = den.split("-").map(Number), t = new Date();
       const dni = Math.round((Date.UTC(r, m - 1, d) - Date.UTC(t.getFullYear(), t.getMonth(), t.getDate())) / 86400000);
-      const zaDni = dni === 0 ? "dnes" : dni === 1 ? "zajtra" : dni < 5 ? `o ${dni} dni` : `o ${dni} dní`;
+      const zaDni = dni === 0 ? "dnes" : dni === 1 ? "zajtra" : dni < 5 ? `o&nbsp;${dni}&nbsp;dni` : `o&nbsp;${dni}&nbsp;dní`;
       const kedy = { pred: ", pred otvorením burzy", po: ", po zatvorení burzy" }[cast] || "";
-      return dni >= 0 ? `Najbližšie výsledky firmy: <b class="termin">${d}. ${m}. ${r}</b> (${zaDni}${kedy})` : "";
+      return dni >= 0 ? `Najbližšie výsledky firmy: <b class="termin">${d}. ${m}. ${r}${/^\d\d:\d\d$/.test(hm) ? " o " + miestnyCas(den, hm) : ""}</b> (${zaDni}${kedy})` : "";
     };
     const zoZoznamu = vysledky ? riadokVysledkov(vysledky) : "";
     if (zoZoznamu) vysledkyHtml = `<p class="vysledky">${zoZoznamu}</p>`;   // dátum zo zoznamu má prednosť pred ručným
@@ -1949,12 +1976,13 @@
         /^[A-Z]{1,5}(-[A-Z])?$/.test(skratka) && !/\b(ETF|ETN|Fund|SPDR|iShares|Vanguard|ProShares|Direxion|QQQ)\b/i.test(u.nazov)) {
       const odkazYahoo = (text) => `<a href="https://finance.yahoo.com/calendar/earnings?symbol=${encodeURIComponent(skratka)}" target="_blank" rel="noopener">${text} ↗</a>`;
       const odkaz = odkazYahoo("pozrieť na Yahoo");
-      const rucny = Object.hasOwn(vysledkyRucne, skratka) ? String(vysledkyRucne[skratka]) : "";
-      const rucnyText = rucny && riadokVysledkov([rucny, ""]);
+      const [rucny, rucnyCas = ""] = Object.hasOwn(vysledkyRucne, skratka) ? String(vysledkyRucne[skratka]).split(" ") : [""];
+      const rucnyText = rucny && riadokVysledkov([rucny, ""], rucnyCas);
       if (upravaVysledkov === skratka) {
         const dnesok = new Date(), oRok = new Date(dnesok.getFullYear() + 1, dnesok.getMonth(), dnesok.getDate());
         vysledkyHtml = `<form class="vysledky vysledky-uprava"><label for="vysledky-den">Najbližšie výsledky firmy: ${odkaz}</label>
           <input type="date" id="vysledky-den" required min="${isoDatum(dnesok)}" max="${isoDatum(oRok)}" value="${rucnyText ? rucny : ""}">
+          <select id="vysledky-cas" aria-label="Čas podľa Yahoo (New York)">${ponukaCasov(rucnyText ? rucny : "", rucnyCas)}</select>
           <button class="hlavne">Uložiť</button>${rucnyText ? '<button type="button" data-vysledky="zmazat">Zmazať</button>' : ""}
           <button type="button" data-vysledky="zrusit">Zrušiť</button></form>`;
       } else {
