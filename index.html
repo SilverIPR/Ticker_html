@@ -2035,7 +2035,7 @@
         // prepínač platí pre všetky sledované akcie; pri firme mimo zoznamu alebo bez dátumu by nemal zmysel
         const pripomienky = (autoDen || rucny) && zoznam.includes(skratka)
           ? `<button type="button" class="pripomienky" role="switch" aria-checked="${pripomienkyChodia()}">${pripomienkyChodia()
-              ? "🔔 pripomeniem 3, 2 a 1 deň a hodinu vopred" : "🔕 pripomienky vypnuté – ťuknutím zapneš"}</button>` : "";
+              ? "🔔 Pripomienka o 3-2-1 deň a 1 hod." : "🔕 pripomienky vypnuté – ťuknutím zapneš"}</button>` : "";
         const popis = autoDen ? "Zadať presný čas" : "Zadať dátum a čas ručne";
         vysledkyHtml = `<p class="vysledky">${obsah} <button type="button" class="ceruzka" data-vysledky="upravit" title="${popis}" aria-label="${popis}">✏️</button>${bezDatumu}${pripomienky}</p>`;
       }
