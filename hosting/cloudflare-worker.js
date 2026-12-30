@@ -303,7 +303,7 @@ const ulozOdbery = (env, odbery) => env.ZOZNAMY.put("push:odbery", JSON.stringif
 
 async function pushPoziadavka(request, env, akcia, adresa) {
   if (!env.ZOZNAMY) return { chyba: "úložisko ZOZNAMY nie je prepojené" };
-  if (akcia === "kluc") return { kluc: VAPID_VEREJNY, zapnute: !!env.VAPID_PRIVATE };
+  if (akcia === "kluc") return { kluc: VAPID_VEREJNY, zapnute: !!env.VAPID_PRIVATE, terminy: true };
   if (akcia === "spravy") {   // text oznámení pre service worker v mobile
     const id = adresa.searchParams.get("id") || "";
     if (!/^[0-9a-f]{32}$/.test(id)) return { chyba: "zlé id" };
@@ -326,8 +326,17 @@ async function pushPoziadavka(request, env, akcia, adresa) {
     const zoznam = skratky(data.zoznam, 100);   // ako synchronizácia; kontrola sa pri veľa skratkách strieda (nižšie)
     const indexy = skratky(data.indexy, 15).filter(s => !BEZ_UPOZORNENI.includes(s));
     const prah = Number(data.prah ?? 0), prahIndexy = Number(data.prahIndexy ?? 0);   // staršia aplikácia indexy neposiela
-    if (!HRANICE.includes(prah) || !HRANICE_INDEXY.includes(prahIndexy) || !(prah > 0 || prahIndexy > 0))
+    if (!HRANICE.includes(prah) || !HRANICE_INDEXY.includes(prahIndexy) || !(prah > 0 || prahIndexy > 0 || data.terminy === true))
       return { chyba: "zlá hranica" };
+    // pripomienky výsledkov firiem: ručne zadané termíny a časové pásmo zariadenia
+    const terminy = data.terminy === true;
+    const rucne = {};
+    for (const s of zoznam) {
+      const t = data.rucne && Object.hasOwn(data.rucne, s) ? String(data.rucne[s]) : "";
+      if (/^\d{4}-\d\d-\d\d( \d\d:\d\d)?$/.test(t)) rucne[s] = t;
+    }
+    let pasmo = "Europe/Bratislava";
+    try { new Intl.DateTimeFormat("en", { timeZone: String(data.pasmo) }); pasmo = String(data.pasmo); } catch (e) {}
     const stary = odbery.find(o => o.id === id);
     // Pri inej hranici: otočky ostávajú, úroveň sa pri najbližšej kontrole ticho nastaví na aktuálnu
     // (uroven: null) – inak by zmena napr. z 3 na 2 % hneď ohlásila všetko, čo je už nad 2 %.
@@ -340,7 +349,7 @@ async function pushPoziadavka(request, env, akcia, adresa) {
       // indexy po prvom zapnutí (alebo novej hranici) ešte stav nemajú – aj tie iba ticho zapamätať
       if (zmenaIndexov) for (const s of indexy) stav[s] ??= { den: "ticho", uroven: null, smer: 0, otocka: false, otockaPlus: false };
     }
-    const odber = { id, endpoint, zoznam, prah, indexy, prahIndexy, stav };
+    const odber = { id, endpoint, zoznam, prah, indexy, prahIndexy, stav, terminy, rucne, pasmo };
     odbery = odbery.filter(o => o.id !== id);
     if (odbery.length >= MAX_ODBEROV) return { chyba: "príliš veľa prihlásených zariadení" };
     odbery.push(odber);
@@ -433,6 +442,85 @@ function upozorneniaOdberu(odber, data) {
   return spravy;
 }
 
+// ---- Pripomienky výsledkov firiem: 3, 2 a 1 deň vopred (od 9:00 času zariadenia) a hodinu vopred ----
+// Dátumy a zvyčajné časy ukladá GitHub (.github/workflows/vysledky.yml a casy.yml), časy sú newyorské.
+const ZOZNAM_DATUMOV = "https://raw.githubusercontent.com/SilverIPR/Ticker_html/data/vysledky.json";
+const ZOZNAM_CASOV = "https://raw.githubusercontent.com/SilverIPR/Ticker_html/casy/casy.json";
+const CAST_DNA = { pred: "pred otvorením burzy", po: "po zatvorení burzy" };
+let zoznamyPamat = null;   // { cas, datumy, casy } – v pamäti Workera hodinu
+async function zoznamyTerminov() {
+  if (zoznamyPamat && Date.now() - zoznamyPamat.cas < 3600 * 1000) return zoznamyPamat;
+  const stiahni = async (adresa) => {
+    const o = await fetch(adresa, { cf: { cacheTtl: 1800, cacheEverything: true } });
+    if (!o.ok) throw new Error("zoznam " + o.status);
+    return (await o.json()).firmy || {};
+  };
+  // pri výpadku ostane predošlý zoznam; bez zvyčajných časov fungujú aspoň dátumy
+  const [datumy, casy] = await Promise.all([
+    stiahni(ZOZNAM_DATUMOV).catch(() => zoznamyPamat?.datumy || {}),
+    stiahni(ZOZNAM_CASOV).catch(() => zoznamyPamat?.casy || {}),
+  ]);
+  return zoznamyPamat = { cas: Date.now(), datumy, casy };
+}
+const denV = (t, pasmo) => new Date(t).toLocaleDateString("en-CA", { timeZone: pasmo });   // RRRR-MM-DD
+const casV = (t, pasmo) => new Date(t).toLocaleTimeString("en-GB", { timeZone: pasmo, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+function zNewYorku(den, hm) {
+  for (const posun of ["-04:00", "-05:00"]) {
+    const t = Date.parse(`${den}T${hm}:00${posun}`);
+    if (casV(t, "America/New_York") === hm) return t;
+  }
+  return null;
+}
+// Termín firmy – rovnaké pravidlá ako v aplikácii: dátum zo zoznamu má prednosť pred ručným,
+// ručný čas platí iba pre svoj dátum, inak zvyčajný čas podľa SEC
+function terminFirmy(s, rucny, { datumy, casy }, dnesNY) {
+  const auto = Object.hasOwn(datumy, s) && datumy[s][0] >= dnesNY ? datumy[s] : null;
+  let [den, hm = ""] = (rucny || "").split(" ");
+  if (auto ? den !== auto[0] : !(den >= dnesNY)) den = hm = "";
+  den = auto ? auto[0] : den;
+  if (!den) return null;
+  if (hm) return { den, hm, presne: true, cast: hm < "09:30" ? "pred" : hm >= "16:00" ? "po" : "" };
+  const zvycajne = Object.hasOwn(casy, s) ? casy[s] : ["", ""], cast = auto?.[1] || "";
+  return { den, hm: !cast || cast === zvycajne[0] ? zvycajne[1] : "", presne: false, cast: cast || zvycajne[0], odhadCasti: !cast };
+}
+// Vráti { id odberu: [správy] }. Čo už bolo poslané, je v KV pod „push:terminy“.
+async function pripomienkyVysledkov(env, odbery) {
+  const chcu = odbery.filter(o => o.terminy);
+  if (!chcu.length) return {};
+  const teraz = Date.now(), dnesNY = denV(teraz, "America/New_York"), vystup = {};
+  const zoznamy = await zoznamyTerminov();
+  let poslane = null;
+  for (const o of chcu) {
+    const dnes = denV(teraz, o.pasmo), hodina = Number(casV(teraz, o.pasmo).slice(0, 2));
+    for (const s of o.zoznam) {
+      const t = terminFirmy(s, o.rucne?.[s], zoznamy, dnesNY);
+      if (!t) continue;
+      const kedy = t.hm ? zNewYorku(t.den, t.hm) : null;
+      const dni = Math.round((Date.parse(t.den) - Date.parse(dnes)) / 86400000);
+      let druh = null;
+      if (kedy && teraz >= kedy - 3600 * 1000 && teraz < kedy) druh = "h";
+      else if (dni >= 1 && dni <= 3 && hodina >= 9 && hodina < 21) druh = String(dni);
+      if (!druh) continue;
+      poslane ??= (await env.ZOZNAMY.get("push:terminy", "json")) || {};
+      const znacka = `${o.id}|${s}|${t.den}|${druh}`;
+      if (poslane[znacka]) continue;
+      poslane[znacka] = t.den;
+      const [r, m, d] = t.den.split("-").map(Number);
+      const denTyzdna = new Date(t.den).toLocaleDateString("sk-SK", { weekday: "long", timeZone: "UTC" });
+      const casText = kedy ? ` ${t.presne ? "o" : "zvyčajne okolo"} ${casV(kedy, o.pasmo)}` : "";
+      const castText = CAST_DNA[t.cast] ? ` (${!kedy && t.odhadCasti ? "zvyčajne " : ""}${CAST_DNA[t.cast]})` : "";
+      const za = { h: t.presne ? "o hodinu" : "asi o hodinu", 1: "zajtra", 2: "o 2 dni", 3: "o 3 dni" }[druh];
+      (vystup[o.id] ??= []).push({ druh: "termin", nadpis: `${s}: výsledky firmy ${za}`,
+        text: `${denTyzdna} ${d}. ${m}. ${r}${casText}${castText}`, tag: `${s}|vysledky`, smer: 0 });
+    }
+  }
+  if (Object.keys(vystup).length) {   // zapíšeme pred poslaním, aby nič neprišlo dvakrát; staré značky upraceme
+    for (const k of Object.keys(poslane)) if (poslane[k] < dnesNY) delete poslane[k];
+    await env.ZOZNAMY.put("push:terminy", JSON.stringify(poslane));
+  }
+  return vystup;
+}
+
 // Podpísaný preukaz (JWT) pre push službu – podpis súkromným kľúčom VAPID
 async function vapidPreukaz(aud, env) {
   const kod = (o) => b64u(new TextEncoder().encode(JSON.stringify(o)));
@@ -449,16 +537,18 @@ async function vapidPreukaz(aud, env) {
 // Volá časovač každú minútu
 async function kontrolaUpozorneni(env) {
   if (!env.ZOZNAMY || !env.VAPID_PRIVATE) return;
-  // iba keď sa v USA obchoduje (pondelok – piatok 4:00 – 20:00 newyorského času)
-  const ny = new Date(new Date().toLocaleString("en-US", { timeZone: "America/New_York" }));
-  if (ny.getDay() === 0 || ny.getDay() === 6 || ny.getHours() < 4 || ny.getHours() >= 20) return;
   const odbery = await nacitajOdbery(env);
   if (!odbery.length) return;
+  // pripomienky výsledkov stačí kontrolovať každých 5 minút, ale aj v noci a cez víkend
+  const pripomienky = new Date().getMinutes() % 5 === 0 ? await pripomienkyVysledkov(env, odbery).catch(() => ({})) : {};
+  // ceny iba keď sa v USA obchoduje (pondelok – piatok 4:00 – 20:00 newyorského času)
+  const ny = new Date(new Date().toLocaleString("en-US", { timeZone: "America/New_York" }));
+  const obchodujeSa = ny.getDay() !== 0 && ny.getDay() !== 6 && ny.getHours() >= 4 && ny.getHours() < 20;
   // Bezplatný Worker má limit 50 požiadaviek naraz (aj push), preto najviac 40 skratiek za minútu.
   // Pri viac skratkách sa dávky po 40 striedajú – každá skratka sa skontroluje raz za pár minút.
-  const vsetky = [...new Set(odbery.flatMap(o => [
+  const vsetky = !obchodujeSa ? [] : [...new Set(odbery.flatMap(o => [
     ...(o.prah > 0 ? o.zoznam : []), ...(o.prahIndexy > 0 ? o.indexy || [] : [])]))];
-  const pocetDavok = Math.ceil(vsetky.length / 40);
+  const pocetDavok = Math.ceil(vsetky.length / 40) || 1;
   const davka = Math.floor(Date.now() / 60000) % pocetDavok;
   const skratky = vsetky.slice(davka * 40, davka * 40 + 40);
   const data = {};
@@ -469,7 +559,7 @@ async function kontrolaUpozorneni(env) {
   const zle = new Set();
   for (const o of odbery) {
     const pred = JSON.stringify(o.stav);
-    const spravy = upozorneniaOdberu(o, data);
+    const spravy = [...(pripomienky[o.id] || []), ...upozorneniaOdberu(o, data)];
     if (JSON.stringify(o.stav) !== pred) zmenene = true;
     if (!spravy.length) continue;
     const cas = Date.now();

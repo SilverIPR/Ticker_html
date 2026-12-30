@@ -518,6 +518,7 @@
   .cisla .vysledky { margin-top: 8px; padding: 6px 10px; border: 1px solid var(--zlta); border-radius: 8px; background: var(--zlta-podklad); }
   .cisla .rucne { margin-right: 4px; color: var(--zlta); font-weight: 600; white-space: nowrap; }
   .cisla .ceruzka { margin: -6px 0; padding: 6px 8px; border: 0; background: none; font-size: 0.85rem; line-height: 1; }
+  .cisla .pripomienky { display: block; margin: 2px 0 0; padding: 4px 0; border: 0; background: none; color: var(--text); font-size: 0.8rem; text-align: left; }
   .vysledky-uprava { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
   .vysledky-uprava label { flex: 1 0 100%; }
   .vysledky-uprava select { flex: 0 1 auto; min-width: 0; height: 34px; box-sizing: border-box; padding: 0 4px; border: 1px solid var(--okraj); border-radius: 8px;
@@ -831,7 +832,7 @@
         Indexy majú <b>vlastnú hranicu upozornení</b> (pozri 🔔 nižšie).</li>
       <li><b>×</b> odoberie akciu, <b>ťuknutie na kartu</b> otvorí detail.
         Pod grafom je najnižšia a najvyššia cena za 52 týždňov (bod na čiare = dnešná cena), objem a dividendy
-        (dátum = od tohto dňa sa akcia obchoduje bez nároku na výplatu). Pri amerických firmách je tam aj dátum najbližších výsledkov (môže sa ešte posunúť; ak ho nepoznáme, je tam odkaz na kalendár Yahoo). Čas označený „zvyčajne“ je odhad podľa minulých hlásení firmy úradu SEC. Ceruzkou ✏️ si doplníš chýbajúci dátum alebo presný čas (vyber ho tak, ako ho píše Yahoo, napr. 4 PM, na náš sa prepočíta – uloží sa iba v tomto zariadení). Odkaz <b>Opcie put / call</b> otvorí OptionCharts (iba akcie z USA).
+        (dátum = od tohto dňa sa akcia obchoduje bez nároku na výplatu). Pri amerických firmách je tam aj dátum najbližších výsledkov (môže sa ešte posunúť; ak ho nepoznáme, je tam odkaz na kalendár Yahoo). Čas označený „zvyčajne“ je odhad podľa minulých hlásení firmy úradu SEC. Ceruzkou ✏️ si doplníš chýbajúci dátum alebo presný čas (vyber ho tak, ako ho píše Yahoo, napr. 4 PM, na náš sa prepočíta). Pri zapnutom 🔔 v žltom rámiku príde oznámenie 3, 2 a 1 deň vopred (od 9:00) a hodinu vopred – to iba vtedy, keď poznáme čas. Odkaz <b>Opcie put / call</b> otvorí OptionCharts (iba akcie z USA).
         Nižšie sú najnovšie správy o akcii z Yahoo, automaticky preložené Google prekladačom (preklad môže byť nepresný) –
         ťuknutie na titulok otvorí preložený článok, <b>originál</b> anglický.</li>
       <li><b>Zmena poradia:</b> pri zoradení „moje poradie“ <b>podrž prst</b> na karte (asi pol sekundy, mobil krátko zavibruje)
@@ -1725,10 +1726,13 @@
     if (navigator.vibrate) navigator.vibrate(200);
   }
 
+  // Pripomienky výsledkov firiem (posiela ich Worker): kým si ich používateľ sám neprepne, idú spolu s 🔔
+  const terminyZapnute = () => nastavenia.terminy ?? upozorneniaZapnute();
+  const pripomienkyChodia = () => terminyZapnute() && "Notification" in window && Notification.permission === "granted";
   function ukazTlacidloOznameni() {
     const tlacidlo = document.getElementById("notifikacie");
     tlacidlo.hidden = !("Notification" in window) || Notification.permission !== "default"
-                      || !upozorneniaZapnute();
+                      || !(upozorneniaZapnute() || terminyZapnute());
   }
 
   document.getElementById("notifikacie").addEventListener("click", async () => {
@@ -1765,7 +1769,7 @@
     try {
       const reg = await navigator.serviceWorker.ready;
       let odber = await reg.pushManager.getSubscription();
-      if (!upozorneniaZapnute()) {   // upozornenia vypnuté pre akcie aj indexy → zariadenie odhlásime
+      if (!upozorneniaZapnute() && !terminyZapnute()) {   // upozornenia vypnuté pre akcie, indexy aj výsledky → zariadenie odhlásime
         if (odber) {
           await postPush("zrus", { endpoint: odber.endpoint }).catch(() => {});
           await odber.unsubscribe();
@@ -1779,9 +1783,11 @@
       if (odber && pushStav.kluc && pushStav.kluc !== k.kluc) { await odber.unsubscribe(); odber = null; }   // nový kľúč
       if (!odber) odber = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: zB64u(k.kluc) });
       const data = { odber: odber.toJSON(), zoznam: zoznam.slice(0, 100), prah: prahAkcii(),
-                     indexy: indexyNaUpozornenia().slice(0, 15), prahIndexy: prahIndexov() };
+                     indexy: indexyNaUpozornenia().slice(0, 15), prahIndexy: prahIndexov(),
+                     terminy: terminyZapnute(), pasmo: Intl.DateTimeFormat().resolvedOptions().timeZone,
+                     rucne: Object.fromEntries(Object.entries(vysledkyRucne).filter(([s]) => zoznam.includes(s))) };
       // posielame iba pri zmene (a raz za deň pre istotu) – šetríme zápisy v úložisku
-      const otlacok = JSON.stringify(data) + new Date().toISOString().slice(0, 10);
+      const otlacok = JSON.stringify(data) + (k.terminy ? "+terminy" : "") + new Date().toISOString().slice(0, 10);
       if (otlacok !== pushStav.odoslane) await postPush("registruj", data);
       pushStav = { aktivny: true, odoslane: otlacok, kluc: k.kluc };
     } catch (e) {
@@ -1927,8 +1933,22 @@
     const dnesok = isoDatum(new Date());
     for (const k of Object.keys(vysledkyRucne)) if (!(vysledkyRucne[k] >= dnesok)) delete vysledkyRucne[k];   // staré upraceme
     uloz("ticker-vysledky", vysledkyRucne);
+    naplanujPush();   // pripomienky posiela Worker, musí poznať aj ručne zadané termíny
   }
   document.getElementById("cisla").addEventListener("click", (e) => {
+    if (e.target.closest(".pripomienky")) {
+      nastavenia.terminy = !pripomienkyChodia();
+      uloz("ticker-nastavenia", nastavenia);
+      ukazTlacidloOznameni();
+      if (nastavenia.terminy && "Notification" in window && Notification.permission === "default")
+        Notification.requestPermission().then(() => {
+          ukazTlacidloOznameni(); aktualizujPush();
+          if (otvorena && cislaAkcii[otvorena]) kresliCisla(otvorena, cislaAkcii[otvorena].cisla);
+        }, () => {});
+      else naplanujPush();
+      if (otvorena && cislaAkcii[otvorena]) kresliCisla(otvorena, cislaAkcii[otvorena].cisla, true);
+      return;
+    }
     const akcia = e.target.closest("button")?.dataset.vysledky;
     if (!akcia || !otvorena || !cislaAkcii[otvorena]) return;
     if (akcia === "zmazat") ulozVysledky(otvorena, null);
@@ -2012,8 +2032,12 @@
         // dátum nepoznáme, ale vieme, v akom čase firma výsledky zvyčajne dáva
         const bezDatumu = !autoDen && !rucny && zvycajne && CAST_DNA[zvycajne[0]]
           ? `<br>zvyčajne ${zvycajne[1] ? `<b class="termin">okolo ${miestnyCas(isoDatum(new Date()), zvycajne[1])}</b>, ` : ""}${CAST_DNA[zvycajne[0]]}` : "";
+        // prepínač platí pre všetky sledované akcie; pri firme mimo zoznamu alebo bez dátumu by nemal zmysel
+        const pripomienky = (autoDen || rucny) && zoznam.includes(skratka)
+          ? `<button type="button" class="pripomienky" role="switch" aria-checked="${pripomienkyChodia()}">${pripomienkyChodia()
+              ? "🔔 pripomeniem 3, 2 a 1 deň a hodinu vopred" : "🔕 pripomienky vypnuté – ťuknutím zapneš"}</button>` : "";
         const popis = autoDen ? "Zadať presný čas" : "Zadať dátum a čas ručne";
-        vysledkyHtml = `<p class="vysledky">${obsah} <button type="button" class="ceruzka" data-vysledky="upravit" title="${popis}" aria-label="${popis}">✏️</button>${bezDatumu}</p>`;
+        vysledkyHtml = `<p class="vysledky">${obsah} <button type="button" class="ceruzka" data-vysledky="upravit" title="${popis}" aria-label="${popis}">✏️</button>${bezDatumu}${pripomienky}</p>`;
       }
     }
     html += vysledkyHtml;
@@ -2460,7 +2484,7 @@
   // Ťuknutie kamkoľvek (do okna aj mimo neho) okno zavrie –
   // okrem tlačidiel obdobia, odkazov a zadávania dátumu výsledkov (kým je otvorené, nezavrie ho ani ťuknutie vedľa)
   document.getElementById("okno").addEventListener("click", (e) => {
-    if (upravaVysledkov || e.target.closest("#rozsahy button, #minuty button, #typ-grafu, a, .spravy, .ceruzka, .vysledky-uprava")) return;
+    if (upravaVysledkov || e.target.closest("#rozsahy button, #minuty button, #typ-grafu, a, .spravy, .ceruzka, .vysledky-uprava, .pripomienky")) return;
     document.getElementById("okno").close();
   });
   // Po zavretí okna chvíľu ignorujeme ťuknutia na stránku pod ním – Chrome v mobile

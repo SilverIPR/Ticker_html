@@ -30,6 +30,12 @@ self.addEventListener("push", (e) => {
       const uz = await self.registration.getNotifications({ tag: s.tag });
       if (s.cas && uz.some(n => n.data?.cas === s.cas)) continue;
       // nové oznámenie s rovnakou značkou nahradí staré a pípne znova (napr. opakovaná otočka)
+      if (s.druh === "termin") {   // pripomienka výsledkov firmy – nie je to rast ani pokles
+        await self.registration.showNotification("📅 " + s.nadpis, {
+          body: s.text, tag: s.tag, renotify: true, data: { cas: s.cas }, icon: "ikona-192.png", badge: "odznak-96.png",
+        });
+        continue;
+      }
       await self.registration.showNotification((s.smer > 0 ? "🟢 " : "🔴 ") + s.nadpis, {
         body: s.text, tag: s.tag, renotify: true, data: { cas: s.cas },
         icon: s.smer > 0 ? "ikona-hore.png" : "ikona-dole.png", badge: "odznak-96.png",
