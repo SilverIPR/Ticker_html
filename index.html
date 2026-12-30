@@ -845,9 +845,9 @@
 
     <h3>Detail (dlhší graf)</h3>
     <table>
-      <tr><td><b>1D</b></td><td>dnešný deň od otvorenia vrátane afterhours, interval 1m / 2m / 5m / 15m podľa voľby; sviečky po 1m a 2m sa posúvajú prstom do strany</td></tr>
+      <tr><td><b>1D</b></td><td>dnešný deň od otvorenia vrátane afterhours, interval 1m / 2m / 5m / 15m / 1h / 4h podľa voľby; sviečky po 1m a 2m sa posúvajú prstom do strany</td></tr>
       <tr><td><b>1T</b></td><td>týždeň, bod každých 15 minút</td></tr>
-      <tr><td><b>1M, 6M, 1R</b></td><td>bod za každý obchodný deň</td></tr>
+      <tr><td><b>1M, 6M, YTD, 1R</b></td><td>bod za každý obchodný deň (YTD od začiatku roka)</td></tr>
       <tr><td><b>5R, 10R</b></td><td>bod za každý týždeň</td></tr>
       <tr><td><b>Max</b></td><td>celá dostupná história, bod za každý mesiac</td></tr>
     </table>
@@ -955,6 +955,8 @@
       <button type="button" data-m="2" title="2 minúty" aria-label="2 minúty">2m</button>
       <button type="button" data-m="5" title="5 minút" aria-label="5 minút">5m</button>
       <button type="button" data-m="15" title="15 minút" aria-label="15 minút">15m</button>
+      <button type="button" data-m="60" title="1 hodina" aria-label="1 hodina">1h</button>
+      <button type="button" data-m="240" title="4 hodiny" aria-label="4 hodiny">4h</button>
     </div>
     <div class="velky-graf" id="velky-graf"></div>
     <div class="suhrn" id="suhrn"></div>
@@ -2107,14 +2109,14 @@
   }
 
   const sviecky = () => nastavenia.graf === "sviecky";
-  const minutyDna = () => [1, 2, 5, 15].includes(nastavenia.minuty) ? nastavenia.minuty : 5;
+  const minutyDna = () => [1, 2, 5, 15, 60, 240].includes(nastavenia.minuty) ? nastavenia.minuty : 5;
 
   async function zobrazRozsah(rozsah) {
     aktualnyRozsah = rozsah;
     for (const b of document.querySelectorAll("#rozsahy button[data-r]")) {
       b.setAttribute("aria-pressed", b.dataset.r === rozsah);
     }
-    // výber intervalu (1m – 15m) iba pri 1D
+    // výber intervalu (1m – 4h) iba pri 1D
     document.getElementById("minuty").hidden = rozsah !== "1d";
     for (const b of document.querySelectorAll("#minuty button")) {
       b.setAttribute("aria-pressed", Number(b.dataset.m) === minutyDna());
@@ -2177,7 +2179,7 @@
 
   function vyskaGrafu() {
     // na mobile (okno na celý displej) všetko miesto pod tlačidlami, na počítači najviac 520 px
-    // pri 1D je navyše riadok s intervalom (1m – 15m)
+    // pri 1D je navyše riadok s intervalom (1m – 4h)
     const riadok = aktualnyRozsah === "1d" ? document.getElementById("minuty").offsetHeight + 8 : 0;
     if (window.innerWidth <= 600) {
       // odpočítame aj systémové lišty (v nainštalovanej aplikácii kreslíme až po okraj)
@@ -2221,7 +2223,7 @@
     if (den && body && !sviecky() && minutyDna() > 1) {
       const krok = minutyDna() * 60;
       const posledne = new Map();
-      for (const b of body) posledne.set(Math.floor(b[0] / krok), b);
+      for (const b of body) posledne.set(Math.floor((b[0] - den.otvorenie) / krok), b);   // od otvorenia (1h: 9:30, 10:30 …)
       const zlucene = [...posledne.values()];
       if (zlucene[0] !== body[0]) zlucene.unshift(body[0]);
       body = zlucene;
@@ -2292,12 +2294,13 @@
       var os = osDna(pred, dnesOd, t1, L, S - R);   // pri premarkete predošlý deň | dnes
       x = os.x;
       if (sv) {
-        // deň: minútové sviečky zlúčime na zvolený interval (1, 2, 5 alebo 15 minút)
+        // deň: minútové sviečky zlúčime na zvolený interval (1, 2, 5, 15 minút, 1 alebo 4 hodiny);
+        // úseky počítame od otvorenia burzy – 1h sviečky začínajú 9:30, 10:30 … ako na TradingView
         const pxNaMinutu = W / (os.sekund / 60 || 1);
         const minut = minutyDna();
         const skupiny = new Map();
         for (const s of sv) {
-          const kluc = Math.floor(s.t / (minut * 60)) * minut * 60;
+          const kluc = den.otvorenie + Math.floor((s.t - den.otvorenie) / (minut * 60)) * minut * 60;
           if (!skupiny.has(kluc)) skupiny.set(kluc, []);
           skupiny.get(kluc).push(s);
         }
