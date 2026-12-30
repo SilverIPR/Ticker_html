@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <!-- Bezpečnosť: skripty, obrázky a štýly iba z tejto stránky, údaje iba z Workera (alebo lokálneho servera).
      Ak by sa do stránky dostal cudzí kód, nestiahne ďalší skript ani nepošle údaje inam. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://ticker.krasnan-ipr.workers.dev https://translate.googleapis.com/translate_a/single; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://ticker.krasnan-ipr.workers.dev https://translate.googleapis.com/translate_a/single https://raw.githubusercontent.com/SilverIPR/Ticker_html/data/vysledky.json; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#ffffff">
 <link rel="icon" href="ikona.svg" type="image/svg+xml">
@@ -1838,7 +1838,24 @@
   // ---- Čísla o akcii pod grafom: 52 týždňov, objem, dividendy ----
   const cislaAkcii = {};   // skratka -> { cas, cisla }
   const CISLA_PLATIA_MS = 5 * 60 * 1000;
+  // Dátumy najbližších výsledkov firiem – zoznam raz denne ukladá GitHub (.github/workflows/vysledky.yml)
+  const VYSLEDKY_ADRESA = "https://raw.githubusercontent.com/SilverIPR/Ticker_html/data/vysledky.json";
+  let vysledkyFiriem = {}, vysledkyCas = 0;   // { KO: ["2027-02-09", "pred" | "po" | ""] }
+  async function nacitajVysledky() {
+    if (Date.now() - vysledkyCas < 6 * 3600 * 1000) return;
+    vysledkyCas = Date.now();
+    try {
+      const o = await fetch(VYSLEDKY_ADRESA);
+      if (!o.ok) throw new Error(o.status);
+      vysledkyFiriem = (await o.json()).firmy || {};
+    } catch (e) {
+      vysledkyCas = Date.now() - 6 * 3600 * 1000 + 60 * 1000;   // znova o minútu, zatiaľ bez riadku
+      return;
+    }
+    if (otvorena && cislaAkcii[otvorena]) kresliCisla(otvorena, cislaAkcii[otvorena].cisla);
+  }
   async function ukazCisla(skratka) {
+    nacitajVysledky();
     const miesto = document.getElementById("cisla");
     let ulozene = cislaAkcii[skratka];
     if (!ulozene) miesto.hidden = true;   // iná akcia, čísla ešte nemáme
@@ -1871,12 +1888,14 @@
       const d = c.dividendy;
       html += `<p>Dividendy za rok: ${suma(d.rok)} (<b>${cislo(d.rok / u.cena * 100)} %</b>) · posledná ${suma(d.posledna)}, ${datum(d.cas, true)}</p>`;
     } else if (html && !skratka.startsWith("^")) html += "<p>Dividendy: za posledný rok žiadne</p>";
-    if (c && c.vysledky && /^\d{4}-\d\d-\d\d$/.test(c.vysledky.datum)) {
+    // iba americké firmy – skratka inde môže patriť inej firme
+    const vysledky = c && c.mena === "USD" && Object.hasOwn(vysledkyFiriem, skratka) ? vysledkyFiriem[skratka] : null;
+    if (vysledky && /^\d{4}-\d\d-\d\d$/.test(vysledky[0])) {
       // rátame celé dni medzi dátumami, nie hodiny
-      const [r, m, d] = c.vysledky.datum.split("-").map(Number), t = new Date();
+      const [r, m, d] = vysledky[0].split("-").map(Number), t = new Date();
       const dni = Math.round((Date.UTC(r, m - 1, d) - Date.UTC(t.getFullYear(), t.getMonth(), t.getDate())) / 86400000);
       const zaDni = dni === 0 ? "dnes" : dni === 1 ? "zajtra" : dni < 5 ? `o ${dni} dni` : `o ${dni} dní`;
-      const kedy = { pred: ", pred otvorením burzy", po: ", po zatvorení burzy" }[c.vysledky.kedy] || "";
+      const kedy = { pred: ", pred otvorením burzy", po: ", po zatvorení burzy" }[vysledky[1]] || "";
       if (dni >= 0) html += `<p>Najbližšie výsledky firmy: <b>${d}. ${m}. ${r}</b> (${zaDni}${kedy})</p>`;
     }
     miesto.hidden = !html;
