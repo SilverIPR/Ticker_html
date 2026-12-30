@@ -831,7 +831,7 @@
         Indexy majú <b>vlastnú hranicu upozornení</b> (pozri 🔔 nižšie).</li>
       <li><b>×</b> odoberie akciu, <b>ťuknutie na kartu</b> otvorí detail.
         Pod grafom je najnižšia a najvyššia cena za 52 týždňov (bod na čiare = dnešná cena), objem a dividendy
-        (dátum = od tohto dňa sa akcia obchoduje bez nároku na výplatu). Pri amerických firmách je tam aj dátum najbližších výsledkov (môže sa ešte posunúť; ak ho nepoznáme, je tam odkaz na kalendár Yahoo a ceruzkou ✏️ si dátum aj čas zapíšeš; čas vyber tak, ako ho píše Yahoo, napr. 4 PM, na náš sa prepočíta – uloží sa iba v tomto zariadení). Odkaz <b>Opcie put / call</b> otvorí OptionCharts (iba akcie z USA).
+        (dátum = od tohto dňa sa akcia obchoduje bez nároku na výplatu). Pri amerických firmách je tam aj dátum najbližších výsledkov (môže sa ešte posunúť; ak ho nepoznáme, je tam odkaz na kalendár Yahoo). Ceruzkou ✏️ si doplníš chýbajúci dátum alebo presný čas (vyber ho tak, ako ho píše Yahoo, napr. 4 PM, na náš sa prepočíta – uloží sa iba v tomto zariadení). Odkaz <b>Opcie put / call</b> otvorí OptionCharts (iba akcie z USA).
         Nižšie sú najnovšie správy o akcii z Yahoo, automaticky preložené Google prekladačom (preklad môže byť nepresný) –
         ťuknutie na titulok otvorí preložený článok, <b>originál</b> anglický.</li>
       <li><b>Zmena poradia:</b> pri zoradení „moje poradie“ <b>podrž prst</b> na karte (asi pol sekundy, mobil krátko zavibruje)
@@ -1969,27 +1969,31 @@
       const kedy = { pred: ", pred otvorením burzy", po: ", po zatvorení burzy" }[cast] || "";
       return dni >= 0 ? `Najbližšie výsledky firmy: <b class="termin">${d}. ${m}. ${r}${/^\d\d:\d\d$/.test(hm) ? " o " + miestnyCas(den, hm) : ""}</b> (${zaDni}${kedy})` : "";
     };
-    const zoZoznamu = vysledky ? riadokVysledkov(vysledky) : "";
-    if (zoZoznamu) vysledkyHtml = `<p class="vysledky">${zoZoznamu}</p>`;   // dátum zo zoznamu má prednosť pred ručným
+    // Dátum zo zoznamu má prednosť pred ručným; čas zoznam neobsahuje, ten sa dá vždy doplniť ceruzkou.
     // V zozname chýbajú aj veľké firmy (Oracle, Nvidia…) – vtedy odkaz na kalendár Yahoo a ručné zadanie. Fondy výsledky nemajú.
-    if (!vysledkyHtml && html && u && c.mena === "USD" && Object.keys(vysledkyFiriem).length &&
-        /^[A-Z]{1,5}(-[A-Z])?$/.test(skratka) && !/\b(ETF|ETN|Fund|SPDR|iShares|Vanguard|ProShares|Direxion|QQQ)\b/i.test(u.nazov)) {
+    const autoDen = vysledky && riadokVysledkov(vysledky) ? vysledky[0] : "";
+    if (html && u && (autoDen || (c.mena === "USD" && Object.keys(vysledkyFiriem).length &&
+        /^[A-Z]{1,5}(-[A-Z])?$/.test(skratka) && !/\b(ETF|ETN|Fund|SPDR|iShares|Vanguard|ProShares|Direxion|QQQ)\b/i.test(u.nazov)))) {
       const odkazYahoo = (text) => `<a href="https://finance.yahoo.com/calendar/earnings?symbol=${encodeURIComponent(skratka)}" target="_blank" rel="noopener">${text} ↗</a>`;
-      const odkaz = odkazYahoo("pozrieť na Yahoo");
-      const [rucny, rucnyCas = ""] = Object.hasOwn(vysledkyRucne, skratka) ? String(vysledkyRucne[skratka]).split(" ") : [""];
-      const rucnyText = rucny && riadokVysledkov([rucny, ""], rucnyCas);
+      let [rucny, rucnyCas = ""] = Object.hasOwn(vysledkyRucne, skratka) ? String(vysledkyRucne[skratka]).split(" ") : [""];
+      // ručný čas patrí k svojmu dátumu – keď sa termín v zozname posunie, už neplatí
+      if ((autoDen && (rucny !== autoDen || !rucnyCas)) || !riadokVysledkov([rucny, ""])) rucny = rucnyCas = "";
       if (upravaVysledkov === skratka) {
         const dnesok = new Date(), oRok = new Date(dnesok.getFullYear() + 1, dnesok.getMonth(), dnesok.getDate());
-        vysledkyHtml = `<form class="vysledky vysledky-uprava"><label for="vysledky-den">Najbližšie výsledky firmy: ${odkaz}</label>
-          <input type="date" id="vysledky-den" required min="${isoDatum(dnesok)}" max="${isoDatum(oRok)}" value="${rucnyText ? rucny : ""}">
-          <select id="vysledky-cas" aria-label="Čas podľa Yahoo (New York)">${ponukaCasov(rucnyText ? rucny : "", rucnyCas)}</select>
-          <button class="hlavne">Uložiť</button>${rucnyText ? '<button type="button" data-vysledky="zmazat">Zmazať</button>' : ""}
+        const den = autoDen || rucny;
+        vysledkyHtml = `<form class="vysledky vysledky-uprava"><label for="vysledky-den">Najbližšie výsledky firmy: ${odkazYahoo("pozrieť na Yahoo")}</label>
+          <input type="date" id="vysledky-den" required ${autoDen ? "readonly" : ""} min="${isoDatum(dnesok)}" max="${isoDatum(oRok)}" value="${den}">
+          <select id="vysledky-cas" aria-label="Čas podľa Yahoo (New York)">${ponukaCasov(den, rucnyCas)}</select>
+          <button class="hlavne">Uložiť</button>${rucny ? '<button type="button" data-vysledky="zmazat">Zmazať</button>' : ""}
           <button type="button" data-vysledky="zrusit">Zrušiť</button></form>`;
       } else {
-        // pri ručnom dátume je vidieť, že nie je zo zoznamu, a odkaz ostáva na overenie (termín sa môže posunúť)
-        const obsah = rucnyText ? `${rucnyText}<br><span class="rucne">doplnené ručne</span> ${odkazYahoo("overiť na Yahoo")}`
-                                : "Najbližšie výsledky firmy: " + odkaz;
-        vysledkyHtml = `<p class="vysledky">${obsah} <button type="button" class="ceruzka" data-vysledky="upravit" title="Zadať dátum ručne" aria-label="Zadať dátum výsledkov ručne">✏️</button></p>`;
+        // pri ručnom údaji je vidieť, že nie je zo zoznamu, a odkaz ostáva na overenie (termín sa môže posunúť)
+        const obsah = autoDen
+          ? riadokVysledkov(vysledky, rucnyCas) + "<br>" + (rucnyCas ? `<span class="rucne">čas doplnený ručne</span> ${odkazYahoo("overiť na Yahoo")}` : odkazYahoo("presný čas na Yahoo"))
+          : rucny ? `${riadokVysledkov([rucny, ""], rucnyCas)}<br><span class="rucne">doplnené ručne</span> ${odkazYahoo("overiť na Yahoo")}`
+          : "Najbližšie výsledky firmy: " + odkazYahoo("pozrieť na Yahoo");
+        const popis = autoDen ? "Zadať presný čas" : "Zadať dátum a čas ručne";
+        vysledkyHtml = `<p class="vysledky">${obsah} <button type="button" class="ceruzka" data-vysledky="upravit" title="${popis}" aria-label="${popis}">✏️</button></p>`;
       }
     }
     html += vysledkyHtml;
