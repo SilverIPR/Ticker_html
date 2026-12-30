@@ -512,6 +512,7 @@
   .cisla b { color: var(--text); font-weight: 700; }
   .cisla b.hore { color: var(--rast); }
   .cisla b.dole { color: var(--pokles); }
+  .cisla b.termin { color: var(--zlta); }   /* dátum výsledkov firmy je dôležitý */
   .cisla p { margin: 4px 0 0; }
   /* ručne zadaný dátum výsledkov */
   .cisla .ceruzka { margin: -6px 0; padding: 6px 8px; border: 0; background: none; font-size: 0.85rem; line-height: 1; }
@@ -1937,7 +1938,7 @@
       const dni = Math.round((Date.UTC(r, m - 1, d) - Date.UTC(t.getFullYear(), t.getMonth(), t.getDate())) / 86400000);
       const zaDni = dni === 0 ? "dnes" : dni === 1 ? "zajtra" : dni < 5 ? `o ${dni} dni` : `o ${dni} dní`;
       const kedy = { pred: ", pred otvorením burzy", po: ", po zatvorení burzy" }[cast] || "";
-      return dni >= 0 ? `Najbližšie výsledky firmy: <b>${d}. ${m}. ${r}</b> (${zaDni}${kedy})` : "";
+      return dni >= 0 ? `Najbližšie výsledky firmy: <b class="termin">${d}. ${m}. ${r}</b> (${zaDni}${kedy})` : "";
     };
     const zoZoznamu = vysledky ? riadokVysledkov(vysledky) : "";
     if (zoZoznamu) vysledkyHtml = `<p>${zoZoznamu}</p>`;   // dátum zo zoznamu má prednosť pred ručným
