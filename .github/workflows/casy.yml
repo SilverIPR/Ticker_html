@@ -1,0 +1,38 @@
+# Raz za týždeň zistí z verejných údajov úradu SEC, v akom čase firmy zvyčajne zverejňujú výsledky,
+# a uloží to do vetvy „casy“ ako casy.json (podrobnosti sú v .github/casy.py).
+# Tajný údaj SEC_KONTAKT = e-mail, ktorým sa program predstaví úradu SEC (vyžaduje to).
+name: Časy výsledkov firiem
+on:
+  schedule:
+    - cron: "41 6 * * 0"   # nedeľa, čas je UTC
+  workflow_dispatch:       # aj ručne tlačidlom „Run workflow“
+permissions:
+  contents: write
+concurrency: casy
+jobs:
+  zisti:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Skontrolovať kontakt
+        env:
+          SEC_KONTAKT: ${{ secrets.SEC_KONTAKT }}
+        run: |
+          if [ -z "$SEC_KONTAKT" ]; then echo "::error::Chýba tajný údaj SEC_KONTAKT (e-mail pre SEC)."; exit 1; fi
+      - uses: actions/checkout@v4
+      - name: Zistiť časy zo SEC
+        env:
+          SEC_KONTAKT: ${{ secrets.SEC_KONTAKT }}
+        run: python .github/casy.py
+      - name: Uložiť do vetvy casy
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          cd vystup
+          git init -q -b casy
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add casy.json
+          git commit -q -m "Zvyčajné časy výsledkov firiem"
+          # vetva má vždy iba jeden commit, aby repozitár zbytočne nerástol
+          git push -q -f "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY.git" casy

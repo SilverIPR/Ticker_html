@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <!-- Bezpečnosť: skripty, obrázky a štýly iba z tejto stránky, údaje iba z Workera (alebo lokálneho servera).
      Ak by sa do stránky dostal cudzí kód, nestiahne ďalší skript ani nepošle údaje inam. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://ticker.krasnan-ipr.workers.dev https://translate.googleapis.com/translate_a/single https://raw.githubusercontent.com/SilverIPR/Ticker_html/data/vysledky.json; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://ticker.krasnan-ipr.workers.dev https://translate.googleapis.com/translate_a/single https://raw.githubusercontent.com/SilverIPR/Ticker_html/data/vysledky.json https://raw.githubusercontent.com/SilverIPR/Ticker_html/casy/casy.json; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#ffffff">
 <link rel="icon" href="ikona.svg" type="image/svg+xml">
@@ -831,7 +831,7 @@
         Indexy majú <b>vlastnú hranicu upozornení</b> (pozri 🔔 nižšie).</li>
       <li><b>×</b> odoberie akciu, <b>ťuknutie na kartu</b> otvorí detail.
         Pod grafom je najnižšia a najvyššia cena za 52 týždňov (bod na čiare = dnešná cena), objem a dividendy
-        (dátum = od tohto dňa sa akcia obchoduje bez nároku na výplatu). Pri amerických firmách je tam aj dátum najbližších výsledkov (môže sa ešte posunúť; ak ho nepoznáme, je tam odkaz na kalendár Yahoo). Ceruzkou ✏️ si doplníš chýbajúci dátum alebo presný čas (vyber ho tak, ako ho píše Yahoo, napr. 4 PM, na náš sa prepočíta – uloží sa iba v tomto zariadení). Odkaz <b>Opcie put / call</b> otvorí OptionCharts (iba akcie z USA).
+        (dátum = od tohto dňa sa akcia obchoduje bez nároku na výplatu). Pri amerických firmách je tam aj dátum najbližších výsledkov (môže sa ešte posunúť; ak ho nepoznáme, je tam odkaz na kalendár Yahoo). Čas označený „zvyčajne“ je odhad podľa minulých hlásení firmy úradu SEC. Ceruzkou ✏️ si doplníš chýbajúci dátum alebo presný čas (vyber ho tak, ako ho píše Yahoo, napr. 4 PM, na náš sa prepočíta – uloží sa iba v tomto zariadení). Odkaz <b>Opcie put / call</b> otvorí OptionCharts (iba akcie z USA).
         Nižšie sú najnovšie správy o akcii z Yahoo, automaticky preložené Google prekladačom (preklad môže byť nepresný) –
         ťuknutie na titulok otvorí preložený článok, <b>originál</b> anglický.</li>
       <li><b>Zmena poradia:</b> pri zoradení „moje poradie“ <b>podrž prst</b> na karte (asi pol sekundy, mobil krátko zavibruje)
@@ -1852,18 +1852,27 @@
   // ---- Čísla o akcii pod grafom: 52 týždňov, objem, dividendy ----
   const cislaAkcii = {};   // skratka -> { cas, cisla }
   const CISLA_PLATIA_MS = 5 * 60 * 1000;
-  // Dátumy najbližších výsledkov firiem – zoznam raz denne ukladá GitHub (.github/workflows/vysledky.yml)
-  const VYSLEDKY_ADRESA = "https://raw.githubusercontent.com/SilverIPR/Ticker_html/data/vysledky.json";
-  let vysledkyFiriem = {}, vysledkyCas = 0;   // { KO: ["2027-02-09", "pred" | "po" | ""] }
-  async function nacitajVysledky() {
-    if (Date.now() - vysledkyCas < 6 * 3600 * 1000) return;
-    vysledkyCas = Date.now();
+  // Dátumy najbližších výsledkov (denne) a zvyčajné časy zverejnenia podľa SEC (týždenne) – oboje ukladá
+  // GitHub, pozri .github/workflows/vysledky.yml a casy.yml
+  let vysledkyFiriem = {};   // { KO: ["2027-02-09", "pred" | "po" | ""] }
+  let casyFiriem = {};       // { KO: ["pred" | "po", "07:00" | ""] } – čas New Yorku
+  const ZOZNAMY_VYSLEDKOV = [
+    { adresa: "https://raw.githubusercontent.com/SilverIPR/Ticker_html/data/vysledky.json", cas: 0, prijmi: (f) => { vysledkyFiriem = f; } },
+    { adresa: "https://raw.githubusercontent.com/SilverIPR/Ticker_html/casy/casy.json", cas: 0, prijmi: (f) => { casyFiriem = f; } },
+  ];
+  function nacitajVysledky() {
+    for (const z of ZOZNAMY_VYSLEDKOV) stiahniZoznam(z);
+  }
+  async function stiahniZoznam(z) {
+    const PLATI_MS = 6 * 3600 * 1000;
+    if (Date.now() - z.cas < PLATI_MS) return;
+    z.cas = Date.now();
     try {
-      const o = await fetch(VYSLEDKY_ADRESA);
+      const o = await fetch(z.adresa);
       if (!o.ok) throw new Error(o.status);
-      vysledkyFiriem = (await o.json()).firmy || {};
+      z.prijmi((await o.json()).firmy || {});
     } catch (e) {
-      vysledkyCas = Date.now() - 6 * 3600 * 1000 + 60 * 1000;   // znova o minútu, zatiaľ bez riadku
+      z.cas = Date.now() - PLATI_MS + 5 * 60 * 1000;   // znova o 5 minút, zatiaľ bez údajov
       return;
     }
     if (otvorena && cislaAkcii[otvorena]) kresliCisla(otvorena, cislaAkcii[otvorena].cisla);
@@ -1960,14 +1969,22 @@
     let vysledkyHtml = "";
     // iba americké firmy – skratka inde môže patriť inej firme
     const vysledky = c && c.mena === "USD" && Object.hasOwn(vysledkyFiriem, skratka) ? vysledkyFiriem[skratka] : null;
+    const zvycajne = c && c.mena === "USD" && Object.hasOwn(casyFiriem, skratka) ? casyFiriem[skratka] : null;
+    const CAST_DNA = { pred: "pred otvorením burzy", po: "po zatvorení burzy" };
     const riadokVysledkov = ([den, cast], hm = "") => {
       if (!/^\d{4}-\d\d-\d\d$/.test(den)) return "";
       // rátame celé dni medzi dátumami, nie hodiny
       const [r, m, d] = den.split("-").map(Number), t = new Date();
       const dni = Math.round((Date.UTC(r, m - 1, d) - Date.UTC(t.getFullYear(), t.getMonth(), t.getDate())) / 86400000);
       const zaDni = dni === 0 ? "dnes" : dni === 1 ? "zajtra" : dni < 5 ? `o&nbsp;${dni}&nbsp;dni` : `o&nbsp;${dni}&nbsp;dní`;
-      const kedy = { pred: ", pred otvorením burzy", po: ", po zatvorení burzy" }[cast] || "";
-      return dni >= 0 ? `Najbližšie výsledky firmy: <b class="termin">${d}. ${m}. ${r}${/^\d\d:\d\d$/.test(hm) ? " o " + miestnyCas(den, hm) : ""}</b> (${zaDni}${kedy})` : "";
+      // časť dňa: podľa zadaného času, inak zo zoznamu, inak zvyčajná podľa SEC
+      const rucnyCas = /^\d\d:\d\d$/.test(hm);
+      const zoznamCast = rucnyCas ? (hm < "09:30" ? "pred" : hm >= "16:00" ? "po" : "") : cast;
+      const odhadCasti = !rucnyCas && !zoznamCast && !!zvycajne;
+      const zvycajnyCas = !rucnyCas && zvycajne && zvycajne[1] && (odhadCasti || zoznamCast === zvycajne[0]) ? miestnyCas(den, zvycajne[1]) : "";
+      const text = CAST_DNA[odhadCasti ? zvycajne[0] : zoznamCast];
+      const kedy = text ? `, ${odhadCasti && !zvycajnyCas ? "zvyčajne " : ""}${text}` : "";
+      return dni >= 0 ? `Najbližšie výsledky firmy: <b class="termin">${d}. ${m}. ${r}${rucnyCas ? " o " + miestnyCas(den, hm) : zvycajnyCas ? ` zvyčajne okolo&nbsp;${zvycajnyCas}` : ""}</b> (${zaDni}${kedy})` : "";
     };
     // Dátum zo zoznamu má prednosť pred ručným; čas zoznam neobsahuje, ten sa dá vždy doplniť ceruzkou.
     // V zozname chýbajú aj veľké firmy (Oracle, Nvidia…) – vtedy odkaz na kalendár Yahoo a ručné zadanie. Fondy výsledky nemajú.
@@ -1992,8 +2009,11 @@
           ? riadokVysledkov(vysledky, rucnyCas) + "<br>" + (rucnyCas ? `<span class="rucne">čas doplnený ručne</span> ${odkazYahoo("overiť na Yahoo")}` : odkazYahoo("presný čas na Yahoo"))
           : rucny ? `${riadokVysledkov([rucny, ""], rucnyCas)}<br><span class="rucne">doplnené ručne</span> ${odkazYahoo("overiť na Yahoo")}`
           : "Najbližšie výsledky firmy: " + odkazYahoo("pozrieť na Yahoo");
+        // dátum nepoznáme, ale vieme, v akom čase firma výsledky zvyčajne dáva
+        const bezDatumu = !autoDen && !rucny && zvycajne && CAST_DNA[zvycajne[0]]
+          ? `<br>zvyčajne ${zvycajne[1] ? `<b class="termin">okolo ${miestnyCas(isoDatum(new Date()), zvycajne[1])}</b>, ` : ""}${CAST_DNA[zvycajne[0]]}` : "";
         const popis = autoDen ? "Zadať presný čas" : "Zadať dátum a čas ručne";
-        vysledkyHtml = `<p class="vysledky">${obsah} <button type="button" class="ceruzka" data-vysledky="upravit" title="${popis}" aria-label="${popis}">✏️</button></p>`;
+        vysledkyHtml = `<p class="vysledky">${obsah} <button type="button" class="ceruzka" data-vysledky="upravit" title="${popis}" aria-label="${popis}">✏️</button>${bezDatumu}</p>`;
       }
     }
     html += vysledkyHtml;
