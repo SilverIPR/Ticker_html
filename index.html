@@ -515,14 +515,14 @@
   .cisla b.termin { color: var(--zlta); }   /* dátum výsledkov firmy je dôležitý */
   .cisla p { margin: 4px 0 0; }
   /* ručne zadaný dátum výsledkov */
-  .cisla .rucne { display: inline-block; margin: 4px 4px 0 0; padding: 1px 7px; border: 1px solid var(--zlta); border-radius: 6px;
-                  background: var(--zlta-podklad); color: var(--zlta); font-size: 0.75rem; font-weight: 600; white-space: nowrap; }
+  .cisla .vysledky { margin-top: 8px; padding: 6px 10px; border: 1px solid var(--zlta); border-radius: 8px; background: var(--zlta-podklad); }
+  .cisla .rucne { margin-right: 4px; color: var(--zlta); font-weight: 600; white-space: nowrap; }
   .cisla .ceruzka { margin: -6px 0; padding: 6px 8px; border: 0; background: none; font-size: 0.85rem; line-height: 1; }
-  .vysledky-uprava { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0 0; }
+  .vysledky-uprava { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
   .vysledky-uprava label { flex: 1 0 100%; }
   .vysledky-uprava input { flex: 0 0 auto; width: 132px; height: 34px; box-sizing: border-box; padding: 0 8px; border: 1px solid var(--okraj); border-radius: 8px;
                            background: var(--karta); color: var(--text); font: inherit; font-size: 16px; }   /* 16 px: iPhone inak stránku priblíži */
-  .vysledky-uprava button { height: 34px; padding: 0 9px; background: var(--jemne); color: var(--text); }
+  .vysledky-uprava button { height: 34px; padding: 0 7px; background: var(--jemne); color: var(--text); }
   .vysledky-uprava .hlavne { background: var(--akcent); color: white; }
   .rok-ciara { position: relative; height: 6px; margin: 8px 6px 5px; border-radius: 3px; background: linear-gradient(90deg, var(--pokles), var(--zlta), var(--rast)); }
   .rok-ciara span { position: absolute; top: 50%; width: 12px; height: 12px; box-sizing: border-box; border-radius: 50%;
@@ -1943,7 +1943,7 @@
       return dni >= 0 ? `Najbližšie výsledky firmy: <b class="termin">${d}. ${m}. ${r}</b> (${zaDni}${kedy})` : "";
     };
     const zoZoznamu = vysledky ? riadokVysledkov(vysledky) : "";
-    if (zoZoznamu) vysledkyHtml = `<p>${zoZoznamu}</p>`;   // dátum zo zoznamu má prednosť pred ručným
+    if (zoZoznamu) vysledkyHtml = `<p class="vysledky">${zoZoznamu}</p>`;   // dátum zo zoznamu má prednosť pred ručným
     // V zozname chýbajú aj veľké firmy (Oracle, Nvidia…) – vtedy odkaz na kalendár Yahoo a ručné zadanie. Fondy výsledky nemajú.
     if (!vysledkyHtml && html && u && c.mena === "USD" && Object.keys(vysledkyFiriem).length &&
         /^[A-Z]{1,5}(-[A-Z])?$/.test(skratka) && !/\b(ETF|ETN|Fund|SPDR|iShares|Vanguard|ProShares|Direxion|QQQ)\b/i.test(u.nazov)) {
@@ -1953,7 +1953,7 @@
       const rucnyText = rucny && riadokVysledkov([rucny, ""]);
       if (upravaVysledkov === skratka) {
         const dnesok = new Date(), oRok = new Date(dnesok.getFullYear() + 1, dnesok.getMonth(), dnesok.getDate());
-        vysledkyHtml = `<form class="vysledky-uprava"><label for="vysledky-den">Najbližšie výsledky firmy: ${odkaz}</label>
+        vysledkyHtml = `<form class="vysledky vysledky-uprava"><label for="vysledky-den">Najbližšie výsledky firmy: ${odkaz}</label>
           <input type="date" id="vysledky-den" required min="${isoDatum(dnesok)}" max="${isoDatum(oRok)}" value="${rucnyText ? rucny : ""}">
           <button class="hlavne">Uložiť</button>${rucnyText ? '<button type="button" data-vysledky="zmazat">Zmazať</button>' : ""}
           <button type="button" data-vysledky="zrusit">Zrušiť</button></form>`;
@@ -1961,7 +1961,7 @@
         // pri ručnom dátume je vidieť, že nie je zo zoznamu, a odkaz ostáva na overenie (termín sa môže posunúť)
         const obsah = rucnyText ? `${rucnyText}<br><span class="rucne">doplnené ručne</span> ${odkazYahoo("overiť na Yahoo")}`
                                 : "Najbližšie výsledky firmy: " + odkaz;
-        vysledkyHtml = `<p>${obsah} <button type="button" class="ceruzka" data-vysledky="upravit" title="Zadať dátum ručne" aria-label="Zadať dátum výsledkov ručne">✏️</button></p>`;
+        vysledkyHtml = `<p class="vysledky">${obsah} <button type="button" class="ceruzka" data-vysledky="upravit" title="Zadať dátum ručne" aria-label="Zadať dátum výsledkov ručne">✏️</button></p>`;
       }
     }
     html += vysledkyHtml;
