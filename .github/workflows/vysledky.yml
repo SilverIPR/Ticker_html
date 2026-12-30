@@ -1,11 +1,17 @@
-# Dátumy výsledkov firiem z Alpha Vantage. Zatiaľ iba skúška, spúšťa sa ručne a nič neukladá.
+# Raz denne stiahne dátumy najbližších výsledkov firiem (Alpha Vantage) a uloží ich
+# do vetvy „data“ ako vysledky.json – odtiaľ si ich berie aplikácia (detail akcie).
+# Cez Cloudflare Worker to nejde: Alpha Vantage mu posiela prázdnu odpoveď.
+# Kľúč je tajný údaj repozitára ALPHAVANTAGE_KLUC (Settings → Secrets and variables → Actions).
 name: Výsledky firiem
 on:
-  workflow_dispatch:
+  schedule:
+    - cron: "17 9 * * *"   # čas je UTC (v lete 11:17, v zime 10:17 nášho času)
+  workflow_dispatch:       # aj ručne tlačidlom „Run workflow“
 permissions:
-  contents: read
+  contents: write
+concurrency: vysledky
 jobs:
-  skuska:
+  stiahni:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -13,8 +19,39 @@ jobs:
         env:
           KLUC: ${{ secrets.ALPHAVANTAGE_KLUC }}
         run: |
-          curl -sS -m 30 -o zoznam.csv -w "stav %{http_code}, %{size_download} B\n" \
+          curl -sS -m 60 --retry 3 --retry-delay 20 -o zoznam.csv \
             "https://www.alphavantage.co/query?function=EARNINGS_CALENDAR&horizon=3month&apikey=$KLUC"
-          echo "riadkov: $(wc -l < zoznam.csv)"
-          head -c 300 zoznam.csv
-          grep -E '^(KO|MCD|AAPL),' zoznam.csv
+      - name: Vybrať skratku, dátum a čas dňa
+        shell: python
+        run: |
+          import csv, datetime, json, os, re
+          KEDY = {"pre-market": "pred", "post-market": "po"}   # pred otvorením / po zatvorení burzy
+          firmy = {}
+          with open("zoznam.csv", encoding="utf-8", newline="") as f:
+              for r in csv.DictReader(f):
+                  skratka = (r.get("symbol") or "").replace(".", "-")   # BRK.B -> BRK-B ako na Yahoo
+                  datum = r.get("reportDate") or ""
+                  if not re.fullmatch(r"[A-Z0-9-]{1,15}", skratka) or not re.fullmatch(r"\d{4}-\d\d-\d\d", datum):
+                      continue
+                  if skratka not in firmy or datum < firmy[skratka][0]:   # najbližší termín
+                      firmy[skratka] = [datum, KEDY.get(r.get("timeOfTheDay") or "", "")]
+          # pri chybe alebo vyčerpanom limite skončíme – vo vetve ostane posledný dobrý zoznam
+          if len(firmy) < 500:
+              raise SystemExit(f"Zoznam neprišiel celý (firiem: {len(firmy)}), nič neukladám.")
+          os.makedirs("vystup")
+          with open("vystup/vysledky.json", "w", encoding="utf-8") as f:
+              json.dump({"stiahnute": datetime.date.today().isoformat(), "firmy": dict(sorted(firmy.items()))},
+                        f, separators=(",", ":"))
+          print("firiem:", len(firmy))
+      - name: Uložiť do vetvy data
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          cd vystup
+          git init -q -b data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add vysledky.json
+          git commit -q -m "Dátumy výsledkov firiem"
+          # vetva má vždy iba jeden commit, aby repozitár zbytočne nerástol
+          git push -q -f "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY.git" data
