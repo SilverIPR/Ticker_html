@@ -513,6 +513,14 @@
   .cisla b.hore { color: var(--rast); }
   .cisla b.dole { color: var(--pokles); }
   .cisla p { margin: 4px 0 0; }
+  /* ručne zadaný dátum výsledkov */
+  .cisla .ceruzka { margin: -6px 0; padding: 6px 8px; border: 0; background: none; font-size: 0.85rem; line-height: 1; }
+  .vysledky-uprava { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0 0; }
+  .vysledky-uprava label { flex: 1 0 100%; }
+  .vysledky-uprava input { flex: 0 0 auto; width: 132px; height: 34px; box-sizing: border-box; padding: 0 8px; border: 1px solid var(--okraj); border-radius: 8px;
+                           background: var(--karta); color: var(--text); font: inherit; font-size: 16px; }   /* 16 px: iPhone inak stránku priblíži */
+  .vysledky-uprava button { height: 34px; padding: 0 9px; background: var(--jemne); color: var(--text); }
+  .vysledky-uprava .hlavne { background: var(--akcent); color: white; }
   .rok-ciara { position: relative; height: 6px; margin: 8px 6px 5px; border-radius: 3px; background: linear-gradient(90deg, var(--pokles), var(--zlta), var(--rast)); }
   .rok-ciara span { position: absolute; top: 50%; width: 12px; height: 12px; box-sizing: border-box; border-radius: 50%;
                     background: var(--karta); border: 3px solid var(--text); transform: translate(-50%, -50%); }
@@ -818,7 +826,7 @@
         Indexy majú <b>vlastnú hranicu upozornení</b> (pozri 🔔 nižšie).</li>
       <li><b>×</b> odoberie akciu, <b>ťuknutie na kartu</b> otvorí detail.
         Pod grafom je najnižšia a najvyššia cena za 52 týždňov (bod na čiare = dnešná cena), objem a dividendy
-        (dátum = od tohto dňa sa akcia obchoduje bez nároku na výplatu). Pri amerických firmách je tam aj dátum najbližších výsledkov (môže sa ešte posunúť; ak ho nepoznáme, je tam odkaz na kalendár Yahoo). Odkaz <b>Opcie put / call</b> otvorí OptionCharts (iba akcie z USA).
+        (dátum = od tohto dňa sa akcia obchoduje bez nároku na výplatu). Pri amerických firmách je tam aj dátum najbližších výsledkov (môže sa ešte posunúť; ak ho nepoznáme, je tam odkaz na kalendár Yahoo a ceruzkou ✏️ si dátum zapíšeš – uloží sa iba v tomto zariadení). Odkaz <b>Opcie put / call</b> otvorí OptionCharts (iba akcie z USA).
         Nižšie sú najnovšie správy o akcii z Yahoo, automaticky preložené Google prekladačom (preklad môže byť nepresný) –
         ťuknutie na titulok otvorí preložený článok, <b>originál</b> anglický.</li>
       <li><b>Zmena poradia:</b> pri zoradení „moje poradie“ <b>podrž prst</b> na karte (asi pol sekundy, mobil krátko zavibruje)
@@ -1871,7 +1879,37 @@
     }
     if (otvorena === skratka) kresliCisla(skratka, ulozene.cisla);
   }
-  function kresliCisla(skratka, c) {
+  // Dátum, ktorý v zozname chýba, si používateľ môže zapísať sám (ceruzka) – iba v tomto zariadení
+  const vysledkyRucne = { ...nacitaj("ticker-vysledky", {}) };   // { ORCL: "2027-03-11" }
+  let upravaVysledkov = null;   // skratka, pri ktorej je práve otvorené zadávanie dátumu
+  const isoDatum = (t) => `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`;
+  function ulozVysledky(skratka, den) {
+    if (den) vysledkyRucne[skratka] = den; else delete vysledkyRucne[skratka];
+    const dnesok = isoDatum(new Date());
+    for (const k of Object.keys(vysledkyRucne)) if (!(vysledkyRucne[k] >= dnesok)) delete vysledkyRucne[k];   // staré upraceme
+    uloz("ticker-vysledky", vysledkyRucne);
+  }
+  document.getElementById("cisla").addEventListener("click", (e) => {
+    const akcia = e.target.closest("button")?.dataset.vysledky;
+    if (!akcia || !otvorena || !cislaAkcii[otvorena]) return;
+    if (akcia === "zmazat") ulozVysledky(otvorena, null);
+    upravaVysledkov = akcia === "upravit" ? otvorena : null;
+    kresliCisla(otvorena, cislaAkcii[otvorena].cisla, true);
+    if (upravaVysledkov) document.getElementById("vysledky-den")?.focus();
+  });
+  document.getElementById("cisla").addEventListener("submit", (e) => {
+    e.preventDefault();
+    if (!otvorena || !cislaAkcii[otvorena]) return;
+    ulozVysledky(otvorena, document.getElementById("vysledky-den").value);
+    upravaVysledkov = null;
+    kresliCisla(otvorena, cislaAkcii[otvorena].cisla, true);
+  });
+  document.getElementById("okno").addEventListener("close", () => { upravaVysledkov = null; });
+
+  function kresliCisla(skratka, c, ihned = false) {
+    if (upravaVysledkov && upravaVysledkov !== skratka) upravaVysledkov = null;
+    // detail sa prekresľuje každých 10 s – rozpísaný dátum pritom nesmie zmiznúť
+    if (!ihned && upravaVysledkov && document.getElementById("vysledky-den")) return;
     const miesto = document.getElementById("cisla"), u = udaje[skratka];
     const zmenaOd = (x) => `<b class="${smer(x)}">${percento(x)}</b>`;   // plus zelená, mínus červená
     const suma = (x) => { const p = vMene(x, c.mena); return `<b>${cislo(p.cena)} ${p.mena}</b>`; };
@@ -1892,18 +1930,32 @@
     let vysledkyHtml = "";
     // iba americké firmy – skratka inde môže patriť inej firme
     const vysledky = c && c.mena === "USD" && Object.hasOwn(vysledkyFiriem, skratka) ? vysledkyFiriem[skratka] : null;
-    if (vysledky && /^\d{4}-\d\d-\d\d$/.test(vysledky[0])) {
+    const riadokVysledkov = ([den, cast]) => {
+      if (!/^\d{4}-\d\d-\d\d$/.test(den)) return "";
       // rátame celé dni medzi dátumami, nie hodiny
-      const [r, m, d] = vysledky[0].split("-").map(Number), t = new Date();
+      const [r, m, d] = den.split("-").map(Number), t = new Date();
       const dni = Math.round((Date.UTC(r, m - 1, d) - Date.UTC(t.getFullYear(), t.getMonth(), t.getDate())) / 86400000);
       const zaDni = dni === 0 ? "dnes" : dni === 1 ? "zajtra" : dni < 5 ? `o ${dni} dni` : `o ${dni} dní`;
-      const kedy = { pred: ", pred otvorením burzy", po: ", po zatvorení burzy" }[vysledky[1]] || "";
-      if (dni >= 0) vysledkyHtml = `<p>Najbližšie výsledky firmy: <b>${d}. ${m}. ${r}</b> (${zaDni}${kedy})</p>`;
-    }
-    // V zozname chýbajú aj veľké firmy (Oracle, Nvidia…) – vtedy odkaz na kalendár Yahoo. Fondy výsledky nemajú.
+      const kedy = { pred: ", pred otvorením burzy", po: ", po zatvorení burzy" }[cast] || "";
+      return dni >= 0 ? `Najbližšie výsledky firmy: <b>${d}. ${m}. ${r}</b> (${zaDni}${kedy})` : "";
+    };
+    const zoZoznamu = vysledky ? riadokVysledkov(vysledky) : "";
+    if (zoZoznamu) vysledkyHtml = `<p>${zoZoznamu}</p>`;   // dátum zo zoznamu má prednosť pred ručným
+    // V zozname chýbajú aj veľké firmy (Oracle, Nvidia…) – vtedy odkaz na kalendár Yahoo a ručné zadanie. Fondy výsledky nemajú.
     if (!vysledkyHtml && html && u && c.mena === "USD" && Object.keys(vysledkyFiriem).length &&
         /^[A-Z]{1,5}(-[A-Z])?$/.test(skratka) && !/\b(ETF|ETN|Fund|SPDR|iShares|Vanguard|ProShares|Direxion|QQQ)\b/i.test(u.nazov)) {
-      vysledkyHtml = `<p>Najbližšie výsledky firmy: <a href="https://finance.yahoo.com/calendar/earnings?symbol=${encodeURIComponent(skratka)}" target="_blank" rel="noopener">pozrieť na Yahoo ↗</a></p>`;
+      const odkaz = `<a href="https://finance.yahoo.com/calendar/earnings?symbol=${encodeURIComponent(skratka)}" target="_blank" rel="noopener">pozrieť na Yahoo ↗</a>`;
+      const rucny = Object.hasOwn(vysledkyRucne, skratka) ? String(vysledkyRucne[skratka]) : "";
+      const rucnyText = rucny && riadokVysledkov([rucny, ""]);
+      if (upravaVysledkov === skratka) {
+        const dnesok = new Date(), oRok = new Date(dnesok.getFullYear() + 1, dnesok.getMonth(), dnesok.getDate());
+        vysledkyHtml = `<form class="vysledky-uprava"><label for="vysledky-den">Najbližšie výsledky firmy: ${odkaz}</label>
+          <input type="date" id="vysledky-den" required min="${isoDatum(dnesok)}" max="${isoDatum(oRok)}" value="${rucnyText ? rucny : ""}">
+          <button class="hlavne">Uložiť</button>${rucnyText ? '<button type="button" data-vysledky="zmazat">Zmazať</button>' : ""}
+          <button type="button" data-vysledky="zrusit">Zrušiť</button></form>`;
+      } else {
+        vysledkyHtml = `<p>${rucnyText || "Najbližšie výsledky firmy: " + odkaz} <button type="button" class="ceruzka" data-vysledky="upravit" title="Zadať dátum ručne" aria-label="Zadať dátum výsledkov ručne">✏️</button></p>`;
+      }
     }
     html += vysledkyHtml;
     miesto.hidden = !html;
@@ -2347,9 +2399,9 @@
   // poslal ťuknutie aj tlačidlu pod krížikom (prepínač svetlého/tmavého režimu)
   document.getElementById("zavriet").addEventListener("click", () => document.getElementById("okno").close());
   // Ťuknutie kamkoľvek (do okna aj mimo neho) okno zavrie –
-  // okrem tlačidiel obdobia a odkazu na Yahoo
+  // okrem tlačidiel obdobia, odkazov a zadávania dátumu výsledkov (kým je otvorené, nezavrie ho ani ťuknutie vedľa)
   document.getElementById("okno").addEventListener("click", (e) => {
-    if (e.target.closest("#rozsahy button, #minuty button, #typ-grafu, a, .spravy")) return;
+    if (upravaVysledkov || e.target.closest("#rozsahy button, #minuty button, #typ-grafu, a, .spravy, .ceruzka, .vysledky-uprava")) return;
     document.getElementById("okno").close();
   });
   // Po zavretí okna chvíľu ignorujeme ťuknutia na stránku pod ním – Chrome v mobile
